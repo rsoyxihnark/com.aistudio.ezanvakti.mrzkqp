@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Vakit</string>
+    <string name="notification_channel_adhan_name">Ezan ve Vakit Bildirimleri</string>
+    <string name="notification_channel_adhan_desc">Namaz vakitleri ve vakit öncesi hatırlatmalar</string>
+    <string name="notification_channel_gentle_name">Hafif Vakit Tonu</string>
+    <string name="notification_channel_gentle_desc">Yumuşak tonlu namaz vakti hatırlatmaları</string>
+    <string name="notification_channel_silent_name">Sessiz Vakit Bildirimleri</string>
+    <string name="notification_channel_silent_desc">Sessiz namaz vakti hatırlatmaları</string>
+    <string name="widget_2x1_label">Vakit Mini (2x1)</string>
+    <string name="widget_2x1_desc">Kompakt: sıradaki vakit ve canlı geri sayım</string>
+    <string name="widget_2x2_label">Vakit Geri Sayım (2x2)</string>
+    <string name="widget_2x2_desc">Sıradaki namaz vaktine canlı geri sayım kartı</string>
+    <string name="widget_4x2_label">Vakit Günlük (4x2)</string>
+    <string name="widget_4x2_desc">Günün tüm namaz vakitleri ve geri sayım</string>
+</resources>

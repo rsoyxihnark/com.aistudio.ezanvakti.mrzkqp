@@ -1,0 +1,6 @@
+{
+  "name": "Vakit",
+  "description": "Diyanet uyumlu ezan vakti, kıble pusulası, aylık imsakiye, zikirmatik ve yakın camiler uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

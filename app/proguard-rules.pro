@@ -1,0 +1,31 @@
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+-keep class com.example.data.network.*Response { *; }
+-keep class com.example.data.network.*Dto { *; }
+-keep class com.example.model.DhikrPreset { *; }
+-keep class com.example.data.local.SadaqahEntry { *; }
+-keep class com.example.data.local.SadaqahEntryJsonAdapter { public <init>(com.squareup.moshi.Moshi); }
+-keep class com.example.model.DhikrPresetJsonAdapter { public <init>(com.squareup.moshi.Moshi); }
+-keep class com.example.data.network.*JsonAdapter { public <init>(com.squareup.moshi.Moshi); }
+-keep class * extends com.squareup.moshi.JsonAdapter { public <init>(com.squareup.moshi.Moshi); }
+
+-keep class com.example.notifications.PrayerAlarmReceiver { public <init>(); }
+-keep class com.example.notifications.BootCompletedReceiver { public <init>(); }
+-keep class com.example.widgets.VakitWidgetRolloverReceiver { public <init>(); }
+-keep class com.example.widgets.VakitCompactWidgetProvider { public <init>(); }
+-keep class com.example.widgets.VakitSquareWidgetProvider { public <init>(); }
+-keep class com.example.widgets.VakitDailyWidgetProvider { public <init>(); }
+
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn org.bouncycastle.jsse.BCSSLParameters
+-dontwarn org.bouncycastle.jsse.BCSSLSocket
+-dontwarn org.bouncycastle.jsse.provider.BouncyCastleJsseProvider
+-dontwarn org.conscrypt.Conscrypt$Version
+-dontwarn org.conscrypt.Conscrypt
+-dontwarn org.conscrypt.ConscryptHostnameVerifier
+-dontwarn org.openjsse.javax.net.ssl.SSLParameters
+-dontwarn org.openjsse.javax.net.ssl.SSLSocket
+-dontwarn org.openjsse.net.ssl.OpenJSSE

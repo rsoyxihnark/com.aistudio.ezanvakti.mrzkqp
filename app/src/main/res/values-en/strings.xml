@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Vakit</string>
+    <string name="notification_channel_adhan_name">Adhan &amp; Prayer Alerts</string>
+    <string name="notification_channel_adhan_desc">Prayer time notifications and advance reminders</string>
+    <string name="notification_channel_gentle_name">Gentle Prayer Tone</string>
+    <string name="notification_channel_gentle_desc">Soft tone prayer time reminders</string>
+    <string name="notification_channel_silent_name">Silent Prayer Alerts</string>
+    <string name="notification_channel_silent_desc">Silent prayer time reminders</string>
+    <string name="widget_2x1_label">Vakit Mini (2x1)</string>
+    <string name="widget_2x1_desc">Compact: next prayer and live countdown</string>
+    <string name="widget_2x2_label">Vakit Countdown (2x2)</string>
+    <string name="widget_2x2_desc">Live countdown card for the next prayer</string>
+    <string name="widget_4x2_label">Vakit Daily (4x2)</string>
+    <string name="widget_4x2_desc">All daily prayer times and countdown</string>
+</resources>
