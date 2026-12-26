@@ -4,13 +4,21 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.widget.RemoteViews
+import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.VakitApplication
@@ -21,6 +29,7 @@ import com.example.domain.debugWarn
 import com.example.domain.parseHhMmOrNull
 import com.example.domain.resolveCityZoneId
 import com.example.domain.vakitBackgroundScope
+import com.example.localization.AppStrings
 import com.example.localization.stringsFor
 import com.example.model.AppLanguage
 import com.example.model.DailyPrayerTimes
@@ -30,6 +39,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalTime
+import java.util.Locale
+
+private const val COLOR_CURRENT_ORANGE = 0xFFFFA726.toInt()
+private const val COLOR_ROW_NAME = 0xFFDCECE5.toInt()
+private const val COLOR_ROW_TIME = 0xFFFFFFFF.toInt()
+private const val WIDGET_PREVIEW_PREFS = "vakit_widget_previews"
+private const val KEY_LAST_PREVIEW_VERSION = "last_preview_version"
 
 class VakitCompactWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -41,6 +57,26 @@ class VakitCompactWidgetProvider : AppWidgetProvider() {
                 throw ce
             } catch (e: Exception) {
                 debugWarn("VakitWidget2x1", "Widget update failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?
+    ) {
+        val pending = goAsync()
+        vakitBackgroundScope.launch {
+            try {
+                VakitWidgetUpdater.updateProvider(context, appWidgetManager, intArrayOf(appWidgetId), WidgetSize.SIZE_2X1)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                debugWarn("VakitWidget2x1", "Widget resize update failed", e)
             } finally {
                 pending.finish()
             }
@@ -68,6 +104,26 @@ class VakitSquareWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?
+    ) {
+        val pending = goAsync()
+        vakitBackgroundScope.launch {
+            try {
+                VakitWidgetUpdater.updateProvider(context, appWidgetManager, intArrayOf(appWidgetId), WidgetSize.SIZE_2X2)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                debugWarn("VakitWidget2x2", "Widget resize update failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     override fun onDisabled(context: Context) {
         VakitWidgetUpdater.cancelRolloverIfNoWidgets(context)
     }
@@ -83,6 +139,26 @@ class VakitDailyWidgetProvider : AppWidgetProvider() {
                 throw ce
             } catch (e: Exception) {
                 debugWarn("VakitWidget4x2", "Widget update failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?
+    ) {
+        val pending = goAsync()
+        vakitBackgroundScope.launch {
+            try {
+                VakitWidgetUpdater.updateProvider(context, appWidgetManager, intArrayOf(appWidgetId), WidgetSize.SIZE_4X2)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                debugWarn("VakitWidget4x2", "Widget resize update failed", e)
             } finally {
                 pending.finish()
             }
@@ -128,6 +204,42 @@ object VakitWidgetUpdater {
             } catch (e: Exception) {
                 debugWarn("VakitWidgetUpdater", "Bulk widget refresh failed", e)
             }
+        }
+    }
+
+    suspend fun publishWidgetPreviewsIfSupported(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val prefsStore = context.getSharedPreferences(WIDGET_PREVIEW_PREFS, Context.MODE_PRIVATE)
+        if (prefsStore.getInt(KEY_LAST_PREVIEW_VERSION, -1) == BuildConfig.VERSION_CODE) return
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        val payload = runCatching { loadWidgetPayload(context) }.getOrNull()
+        val strings = stringsFor(payload?.prefs?.language ?: AppLanguage.TR)
+        val ok2x1 = runCatching {
+            val preview = buildStaticPreviewViews(context, WidgetSize.SIZE_2X1, strings, payload?.today, payload?.nextInfo, payload?.nowMillis)
+            manager.setWidgetPreview(
+                ComponentName(context, VakitCompactWidgetProvider::class.java),
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                preview
+            )
+        }.getOrDefault(false)
+        val ok2x2 = runCatching {
+            val preview = buildStaticPreviewViews(context, WidgetSize.SIZE_2X2, strings, payload?.today, payload?.nextInfo, payload?.nowMillis)
+            manager.setWidgetPreview(
+                ComponentName(context, VakitSquareWidgetProvider::class.java),
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                preview
+            )
+        }.getOrDefault(false)
+        val ok4x2 = runCatching {
+            val preview = buildStaticPreviewViews(context, WidgetSize.SIZE_4X2, strings, payload?.today, payload?.nextInfo, payload?.nowMillis)
+            manager.setWidgetPreview(
+                ComponentName(context, VakitDailyWidgetProvider::class.java),
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                preview
+            )
+        }.getOrDefault(false)
+        if (ok2x1 && ok2x2 && ok4x2) {
+            prefsStore.edit().putInt(KEY_LAST_PREVIEW_VERSION, BuildConfig.VERSION_CODE).apply()
         }
     }
 
@@ -177,7 +289,13 @@ object VakitWidgetUpdater {
         return manager.isRequestPinAppWidgetSupported
     }
 
-    fun requestPinWidget(context: Context, size: WidgetSize): Boolean {
+    fun requestPinWidget(
+        context: Context,
+        size: WidgetSize,
+        todayTimes: DailyPrayerTimes? = null,
+        timeZoneId: String? = null,
+        language: AppLanguage = AppLanguage.TR
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val manager = context.getSystemService(AppWidgetManager::class.java) ?: return false
         if (!manager.isRequestPinAppWidgetSupported) return false
@@ -186,7 +304,102 @@ object VakitWidgetUpdater {
             WidgetSize.SIZE_2X2 -> VakitSquareWidgetProvider::class.java
             WidgetSize.SIZE_4X2 -> VakitDailyWidgetProvider::class.java
         }
-        return manager.requestPinAppWidget(ComponentName(context, providerClass), null, null)
+        val nowMillis = System.currentTimeMillis()
+        val nextInfo = todayTimes?.let { computeNextWidgetInfo(it, it, nowMillis, timeZoneId) }
+        val previewViews = buildStaticPreviewViews(
+            context = context,
+            size = size,
+            strings = stringsFor(language),
+            today = todayTimes,
+            nextInfo = nextInfo,
+            nowMillis = nowMillis
+        )
+        val extras = Bundle().apply {
+            putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, previewViews)
+        }
+        return runCatching {
+            manager.requestPinAppWidget(ComponentName(context, providerClass), extras, null)
+        }.getOrElse {
+            runCatching {
+                manager.requestPinAppWidget(ComponentName(context, providerClass), null, null)
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun buildStaticPreviewViews(
+        context: Context,
+        size: WidgetSize,
+        strings: AppStrings,
+        today: DailyPrayerTimes?,
+        nextInfo: NextWidgetInfo?,
+        nowMillis: Long?
+    ): RemoteViews {
+        val isTr = strings.language == AppLanguage.TR
+        val city = today?.locationLabel ?: "İstanbul"
+        val nextPrayer = nextInfo?.nextPrayer ?: PrayerName.IMSAK
+        val nextTime = nextInfo?.nextTimeText ?: "06:52"
+        val currentPrayer = if (nextInfo != null) computeCurrentPrayer(nextInfo) else PrayerName.YATSI
+        val nextLabel = if (isTr) dativePrayerNameTr(nextPrayer) else strings.prayerName(nextPrayer)
+        val remainingText = if (nextInfo != null && nowMillis != null && nextInfo.targetMillis > nowMillis) {
+            val totalSec = (nextInfo.targetMillis - nowMillis) / 1000L
+            val h = totalSec / 3600L
+            val m = (totalSec % 3600L) / 60L
+            val s = totalSec % 60L
+            String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+        } else {
+            "04:12:08"
+        }
+        val shortRemaining = remainingText.take(5)
+
+        return when (size) {
+            WidgetSize.SIZE_2X1 -> RemoteViews(context.packageName, R.layout.widget_preview_2x1).apply {
+                setTextViewText(R.id.widget_preview_2x1_label, strings.nextPrayerLabel)
+                setTextViewText(R.id.widget_preview_2x1_prayer, strings.prayerName(nextPrayer))
+                setTextViewText(R.id.widget_preview_2x1_countdown, shortRemaining)
+                setTextViewText(R.id.widget_preview_2x1_time, nextTime)
+            }
+            WidgetSize.SIZE_2X2 -> RemoteViews(context.packageName, R.layout.widget_preview_2x2).apply {
+                setTextViewText(R.id.widget_preview_2x2_city, city)
+                setTextViewText(R.id.widget_preview_2x2_label, strings.nextPrayerLabel)
+                setTextViewText(R.id.widget_preview_2x2_prayer, nextLabel)
+                setTextViewText(R.id.widget_preview_2x2_countdown, remainingText)
+                setTextViewText(R.id.widget_preview_2x2_time, nextTime)
+            }
+            WidgetSize.SIZE_4X2 -> RemoteViews(context.packageName, R.layout.widget_preview_4x2).apply {
+                val dateLabel = if (today != null) {
+                    "${today.dayOfMonth} ${strings.gregorianMonthName(today.month)} ${strings.weekdayFull(today.weekdayIndex)}"
+                } else {
+                    if (isTr) "26 Aralık Cumartesi" else "26 Dec Saturday"
+                }
+                setTextViewText(R.id.widget_preview_4x2_date, dateLabel)
+                setTextViewText(R.id.widget_preview_4x2_city, city)
+                setTextViewText(R.id.widget_preview_4x2_next_label, "$nextLabel · $nextTime")
+                setTextViewText(R.id.widget_preview_4x2_countdown, remainingText)
+
+                val nameIds = intArrayOf(
+                    R.id.widget_preview_row_name_0, R.id.widget_preview_row_name_1, R.id.widget_preview_row_name_2,
+                    R.id.widget_preview_row_name_3, R.id.widget_preview_row_name_4, R.id.widget_preview_row_name_5
+                )
+                val timeIds = intArrayOf(
+                    R.id.widget_preview_row_time_0, R.id.widget_preview_row_time_1, R.id.widget_preview_row_time_2,
+                    R.id.widget_preview_row_time_3, R.id.widget_preview_row_time_4, R.id.widget_preview_row_time_5
+                )
+                val fallbackTimes = listOf("06:52", "08:20", "13:17", "15:43", "18:04", "19:27")
+                PrayerName.entries.forEachIndexed { idx, p ->
+                    val isCurrent = p == currentPrayer
+                    val pName = strings.prayerName(p)
+                    val pTime = today?.timeFor(p) ?: fallbackTimes[idx]
+                    setTextViewText(nameIds[idx], if (isCurrent) boldText(pName) else pName)
+                    setTextViewText(timeIds[idx], if (isCurrent) boldText(pTime) else pTime)
+                    setTextColor(nameIds[idx], if (isCurrent) COLOR_CURRENT_ORANGE else COLOR_ROW_NAME)
+                    setTextColor(timeIds[idx], if (isCurrent) COLOR_CURRENT_ORANGE else COLOR_ROW_TIME)
+                }
+            }
+        }
+    }
+
+    private fun boldText(value: String): SpannableString = SpannableString(value).apply {
+        setSpan(StyleSpan(Typeface.BOLD), 0, value.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
     private suspend fun loadWidgetPayload(context: Context): WidgetPayload {
@@ -250,6 +463,7 @@ object VakitWidgetUpdater {
         val prefs = payload.prefs
         val today = payload.today
         val nextInfo = payload.nextInfo
+        val currentPrayer = computeCurrentPrayer(nextInfo)
         val strings = stringsFor(prefs.language)
         val nextPrayerTitle = strings.prayerName(nextInfo.nextPrayer)
         val nextDativeTitle = if (prefs.language == AppLanguage.TR) {
@@ -281,6 +495,8 @@ object VakitWidgetUpdater {
         }
 
         widgetIds.forEach { widgetId ->
+            val options = runCatching { manager.getAppWidgetOptions(widgetId) }.getOrNull()
+            val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
             val views = when (size) {
                 WidgetSize.SIZE_2X1 -> RemoteViews(context.packageName, R.layout.widget_vakit_2x1).apply {
                     setOnClickPendingIntent(R.id.widget_root_2x1, launchPi)
@@ -296,6 +512,8 @@ object VakitWidgetUpdater {
                     setTextViewText(R.id.widget_2x2_prayer, nextDativeTitle)
                     setTextViewText(R.id.widget_2x2_time, nextInfo.nextTimeText)
                     bindCountdown(R.id.widget_2x2_countdown)
+                    val countdownSp = if (minWidthDp in 1..120) 18f else if (minWidthDp >= 200) 26f else 22f
+                    setTextViewTextSize(R.id.widget_2x2_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
                 }
                 WidgetSize.SIZE_4X2 -> RemoteViews(context.packageName, R.layout.widget_vakit_4x2).apply {
                     setOnClickPendingIntent(R.id.widget_root_4x2, launchPi)
@@ -307,6 +525,17 @@ object VakitWidgetUpdater {
                     setTextViewText(R.id.widget_4x2_next_label, "$nextDativeTitle · ${nextInfo.nextTimeText}")
                     bindCountdown(R.id.widget_4x2_countdown)
 
+                    val isNarrow = minWidthDp in 1..195
+                    val isWide = minWidthDp >= 275
+                    val dateSp = when { isNarrow -> 11.5f; isWide -> 13.5f; else -> 12.5f }
+                    val nextSp = when { isNarrow -> 10.5f; isWide -> 13f; else -> 12f }
+                    val countdownSp = when { isNarrow -> 15.5f; isWide -> 22f; else -> 19f }
+                    val rowSp = when { isNarrow -> 11f; isWide -> 13f; else -> 12f }
+
+                    setTextViewTextSize(R.id.widget_4x2_date, TypedValue.COMPLEX_UNIT_SP, dateSp)
+                    setTextViewTextSize(R.id.widget_4x2_next_label, TypedValue.COMPLEX_UNIT_SP, nextSp)
+                    setTextViewTextSize(R.id.widget_4x2_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
+
                     val nameIds = intArrayOf(
                         R.id.widget_row_name_0, R.id.widget_row_name_1, R.id.widget_row_name_2,
                         R.id.widget_row_name_3, R.id.widget_row_name_4, R.id.widget_row_name_5
@@ -316,12 +545,15 @@ object VakitWidgetUpdater {
                         R.id.widget_row_time_3, R.id.widget_row_time_4, R.id.widget_row_time_5
                     )
                     PrayerName.entries.forEachIndexed { idx, p ->
-                        val isNextRow = p == nextInfo.nextPrayer && !nextInfo.isTomorrowNext
-                        val color = if (isNextRow) 0xFFE4C472.toInt() else 0xFFE5F2EC.toInt()
-                        setTextViewText(nameIds[idx], strings.prayerName(p))
-                        setTextViewText(timeIds[idx], today.timeFor(p))
-                        setTextColor(nameIds[idx], color)
-                        setTextColor(timeIds[idx], color)
+                        val isCurrent = p == currentPrayer
+                        val pName = strings.prayerName(p)
+                        val pTime = today.timeFor(p)
+                        setTextViewText(nameIds[idx], if (isCurrent) boldText(pName) else pName)
+                        setTextViewText(timeIds[idx], if (isCurrent) boldText(pTime) else pTime)
+                        setTextColor(nameIds[idx], if (isCurrent) COLOR_CURRENT_ORANGE else COLOR_ROW_NAME)
+                        setTextColor(timeIds[idx], if (isCurrent) COLOR_CURRENT_ORANGE else COLOR_ROW_TIME)
+                        setTextViewTextSize(nameIds[idx], TypedValue.COMPLEX_UNIT_SP, rowSp)
+                        setTextViewTextSize(timeIds[idx], TypedValue.COMPLEX_UNIT_SP, rowSp)
                     }
                 }
             }
@@ -382,6 +614,14 @@ internal data class NextWidgetInfo(
     val isTomorrowNext: Boolean
 )
 
+internal fun computeCurrentPrayer(nextInfo: NextWidgetInfo): PrayerName {
+    return if (nextInfo.isTomorrowNext || nextInfo.nextPrayer == PrayerName.IMSAK) {
+        PrayerName.YATSI
+    } else {
+        PrayerName.entries[nextInfo.nextPrayer.ordinal - 1]
+    }
+}
+
 internal fun computeNextWidgetInfo(
     today: DailyPrayerTimes,
     tomorrow: DailyPrayerTimes,
@@ -420,4 +660,3 @@ internal fun computeNextWidgetInfo(
         isTomorrowNext = true
     )
 }
-

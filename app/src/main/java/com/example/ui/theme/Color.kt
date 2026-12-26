@@ -66,6 +66,7 @@ val WidgetPreviewTextMuted = Color(0xFFB8E0D4)
 val WidgetPreviewTextSubtle = Color(0xFFB8DCD0)
 val WidgetPreviewTextCity = Color(0xFF9BCBB9)
 val WidgetPreviewTextCityAlt = Color(0xFF9ED1BF)
+val WidgetCurrentPrayerOrange = Color(0xFFFFA726)
 
 val KaabaSwatch = Color(0xFF1A1A1A)
 

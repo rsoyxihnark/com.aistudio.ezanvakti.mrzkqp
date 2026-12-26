@@ -35,6 +35,7 @@ import com.example.ui.screens.computeQiblaAlignment
 import com.example.ui.screens.extractTrueAzimuthDegrees
 import com.example.ui.screens.smoothCompassStep
 import com.example.ui.viewmodel.clampYearMonthToMinimum
+import com.example.widgets.computeCurrentPrayer
 import com.example.widgets.computeNextWidgetInfo
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -552,6 +553,17 @@ class AstronomicalCalculatorTest {
         val infoSuffixed = computeNextWidgetInfo(suffixedToday, tomorrow, midday)
         assertEquals(PrayerName.OGLE, infoSuffixed.nextPrayer)
         assertEquals(infoMidday.targetMillis, infoSuffixed.targetMillis)
+
+        assertEquals(PrayerName.GUNES, computeCurrentPrayer(infoMidday))
+        assertEquals(PrayerName.YATSI, computeCurrentPrayer(infoNight))
+        val preFajr = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 18, 3, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val infoPreFajr = computeNextWidgetInfo(today, tomorrow, preFajr)
+        assertEquals(PrayerName.IMSAK, infoPreFajr.nextPrayer)
+        assertEquals(false, infoPreFajr.isTomorrowNext)
+        assertEquals(PrayerName.YATSI, computeCurrentPrayer(infoPreFajr))
     }
 
     @Test

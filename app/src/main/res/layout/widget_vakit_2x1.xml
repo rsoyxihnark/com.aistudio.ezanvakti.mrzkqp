@@ -6,10 +6,10 @@
     android:background="@drawable/widget_bg_emerald"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingEnd="14dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -22,21 +22,21 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:maxLines="1"
             android:text="Sıradaki"
             android:textColor="#B8E0D4"
-            android:textSize="11sp"
-            android:maxLines="1" />
+            android:textSize="11sp" />
 
         <TextView
             android:id="@+id/widget_2x1_prayer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:maxLines="1"
             android:text="İmsak"
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:maxLines="1" />
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
@@ -50,7 +50,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
-            android:textColor="#E4C472"
+            android:textColor="#FFA726"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -59,9 +59,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
-            android:text="05:11"
+            android:maxLines="1"
+            android:text="06:52"
             android:textColor="#C7E3D8"
-            android:textSize="12sp"
-            android:maxLines="1" />
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

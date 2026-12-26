@@ -68,6 +68,7 @@
 
         <receiver
             android:name=".widgets.VakitCompactWidgetProvider"
+            android:enabled="true"
             android:exported="true"
             android:label="@string/widget_2x1_label">
             <intent-filter>
@@ -80,6 +81,7 @@
 
         <receiver
             android:name=".widgets.VakitSquareWidgetProvider"
+            android:enabled="true"
             android:exported="true"
             android:label="@string/widget_2x2_label">
             <intent-filter>
@@ -92,6 +94,7 @@
 
         <receiver
             android:name=".widgets.VakitDailyWidgetProvider"
+            android:enabled="true"
             android:exported="true"
             android:label="@string/widget_4x2_label">
             <intent-filter>

@@ -5,28 +5,23 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_emerald"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/widget_4x2_date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="6dp">
-
-        <TextView
-            android:id="@+id/widget_4x2_date"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:text="17 Aralık Perşembe"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:maxLines="1" />
-    </LinearLayout>
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingBottom="6dp"
+        android:text="26 Aralık Cumartesi"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -35,61 +30,70 @@
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/widget_4x2_left_box"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1.05"
             android:layout_marginEnd="10dp"
+            android:layout_weight="0.92"
             android:background="@drawable/widget_box_emerald"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="8dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:id="@+id/widget_4x2_city"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:maxLines="1"
                 android:text="İstanbul"
                 android:textColor="#9ED1BF"
-                android:textSize="10sp"
-                android:maxLines="1" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/widget_4x2_next_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:text="İmsağa"
+                android:maxLines="1"
+                android:text="İmsağa · 06:52"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:maxLines="1" />
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <Chronometer
                 android:id="@+id/widget_4x2_countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="3dp"
                 android:fontFeatureSettings="tnum"
-                android:textColor="#E4C472"
-                android:textSize="22sp"
+                android:maxLines="1"
+                android:textColor="#FFA726"
+                android:textSize="19sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1.2"
+            android:layout_weight="1.08"
             android:gravity="center_vertical"
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/widget_row_0"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_0"
                     android:layout_width="0dp"
@@ -98,24 +102,29 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="İmsak"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#DCECE5"
+                    android:textSize="12sp" />
+
                 <TextView
                     android:id="@+id/widget_row_time_0"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="05:11"
+                    android:text="06:52"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_row_1"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_1"
                     android:layout_width="0dp"
@@ -124,24 +133,29 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Güneş"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#DCECE5"
+                    android:textSize="12sp" />
+
                 <TextView
                     android:id="@+id/widget_row_time_1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="06:45"
+                    android:text="08:20"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_row_2"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_2"
                     android:layout_width="0dp"
@@ -150,24 +164,29 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Öğle"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#DCECE5"
+                    android:textSize="12sp" />
+
                 <TextView
                     android:id="@+id/widget_row_time_2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="13:02"
+                    android:text="13:17"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_row_3"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_3"
                     android:layout_width="0dp"
@@ -176,24 +195,29 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="İkindi"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#DCECE5"
+                    android:textSize="12sp" />
+
                 <TextView
                     android:id="@+id/widget_row_time_3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="15:35"
+                    android:text="15:43"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_row_4"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_4"
                     android:layout_width="0dp"
@@ -202,24 +226,29 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Akşam"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#DCECE5"
+                    android:textSize="12sp" />
+
                 <TextView
                     android:id="@+id/widget_row_time_4"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="17:48"
+                    android:text="18:04"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/widget_row_5"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="2dp">
+
                 <TextView
                     android:id="@+id/widget_row_name_5"
                     android:layout_width="0dp"
@@ -228,16 +257,19 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Yatsı"
-                    android:textColor="#E5F2EC"
-                    android:textSize="11sp" />
+                    android:textColor="#FFA726"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
                 <TextView
                     android:id="@+id/widget_row_time_5"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="tnum"
-                    android:text="19:15"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                    android:text="19:27"
+                    android:textColor="#FFA726"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

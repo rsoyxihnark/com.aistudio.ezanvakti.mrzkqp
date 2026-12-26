@@ -77,6 +77,7 @@ import com.example.ui.theme.WidgetPreviewFrame
 import com.example.ui.theme.WidgetPreviewInnerSurface
 import com.example.ui.theme.WidgetPreviewSurface
 import com.example.ui.theme.WidgetPreviewTextCity
+import com.example.ui.theme.WidgetCurrentPrayerOrange
 import com.example.ui.theme.WidgetPreviewTextCityAlt
 import com.example.ui.theme.WidgetPreviewTextMuted
 import com.example.ui.theme.WidgetPreviewTextPrimary
@@ -273,9 +274,9 @@ fun WidgetsGalleryView(
 
     val cards = remember(isTr) {
         listOf(
-            Triple(WidgetSize.SIZE_2X1, "Vakit Mini (2x1)", if (isTr) "Kompakt: sıradaki vakit ve canlı geri sayım" else "Compact: next prayer & live countdown"),
-            Triple(WidgetSize.SIZE_2X2, "Vakit Geri Sayım (2x2)", if (isTr) "Kare kart: sıradaki vakit, saat ve şehir" else "Square card: next prayer, time & city"),
-            Triple(WidgetSize.SIZE_4X2, "Vakit Günlük (4x2)", if (isTr) "Geniş kart: geri sayım ve günün tüm vakitleri" else "Wide card: countdown & all 6 daily prayer times")
+            Triple(WidgetSize.SIZE_2X1, "Vakit Mini", if (isTr) "Kompakt & boyutlandırılabilir: sıradaki vakit ve canlı geri sayım" else "Compact & resizable: next prayer & live countdown"),
+            Triple(WidgetSize.SIZE_2X2, if (isTr) "Vakit Geri Sayım" else "Vakit Countdown", if (isTr) "Kare kart & boyutlandırılabilir: sıradaki vakit, saat ve şehir" else "Square & resizable: next prayer, time & city"),
+            Triple(WidgetSize.SIZE_4X2, if (isTr) "Vakit Günlük" else "Vakit Daily", if (isTr) "3x2 / 4x2 boyutlandırılabilir: geri sayım ve tüm vakitler" else "Resizable 3x2 / 4x2: countdown & all 6 daily prayer times")
         )
     }
 
@@ -321,7 +322,13 @@ fun WidgetsGalleryView(
                             FilledTonalButton(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    VakitWidgetUpdater.requestPinWidget(context, size)
+                                    VakitWidgetUpdater.requestPinWidget(
+                                        context = context,
+                                        size = size,
+                                        todayTimes = todayTimes,
+                                        timeZoneId = timeZoneId,
+                                        language = strings.language
+                                    )
                                 },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
@@ -396,7 +403,7 @@ private fun WidgetVisualMockPreview(
                     Text(nextName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(remainingText, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = GoldLight)
+                    Text(remainingText, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = WidgetCurrentPrayerOrange)
                     Text(nextTimeText, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = WidgetPreviewTextSoft)
                 }
             }
@@ -408,54 +415,64 @@ private fun WidgetVisualMockPreview(
             ) {
                 Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = WidgetPreviewTextCity)
                 Text(nextName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                Text(remainingText, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = GoldLight)
+                Text(remainingText, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = WidgetCurrentPrayerOrange)
                 Text(nextTimeText, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = WidgetPreviewTextSubtle)
             }
-            WidgetSize.SIZE_4X2 -> Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = WidgetPreviewInnerSurface,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = WidgetPreviewTextCityAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("$nextName · $nextTimeText", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = Color.White)
-                        Text(remainingText, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = GoldLight)
+            WidgetSize.SIZE_4X2 -> {
+                val currentPrayer = remember(nextPrayer, diffMinutes, todayTimes, nowMinutes) {
+                    val lastPrayerMins = todayTimes?.let { parseHhMmOrNull(it.yatsi) }?.let { it.first * 60 + it.second }
+                    if (lastPrayerMins != null && nowMinutes >= lastPrayerMins) {
+                        PrayerName.YATSI
+                    } else if (nextPrayer == PrayerName.IMSAK) {
+                        PrayerName.YATSI
+                    } else {
+                        PrayerName.entries[nextPrayer.ordinal - 1]
                     }
                 }
-                Column(modifier = Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    PrayerName.entries.forEach { prayer ->
-                        val active = prayer == nextPrayer
-                        val time = todayTimes?.timeFor(prayer) ?: "--:--"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (active) GoldLight.copy(alpha = 0.14f) else Color.Transparent)
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = WidgetPreviewInnerSurface,
+                        modifier = Modifier.weight(0.92f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = strings.prayerName(prayer),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = if (active) GoldLight else WidgetPreviewTextPrimary
-                            )
-                            Text(
-                                text = time,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = if (active) GoldLight else Color.White
-                            )
+                            Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = WidgetPreviewTextCityAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$nextName · $nextTimeText", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = Color.White, maxLines = 1)
+                            Text(remainingText, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = WidgetCurrentPrayerOrange, maxLines = 1)
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1.08f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        PrayerName.entries.forEach { prayer ->
+                            val isCurrent = prayer == currentPrayer
+                            val time = todayTimes?.timeFor(prayer) ?: "--:--"
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = strings.prayerName(prayer),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isCurrent) WidgetCurrentPrayerOrange else WidgetPreviewTextPrimary
+                                )
+                                Text(
+                                    text = time,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isCurrent) WidgetCurrentPrayerOrange else Color.White
+                                )
+                            }
                         }
                     }
                 }

@@ -16,6 +16,7 @@ import com.example.domain.vakitBackgroundScope
 import com.example.location.LocationHelper
 import com.example.notifications.PrayerAlarmScheduler
 import com.example.notifications.PrayerNotificationHelper
+import com.example.widgets.VakitWidgetUpdater
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -82,6 +83,8 @@ class VakitApplication : Application() {
         vakitBackgroundScope.launch {
             runCatching { container.worshipRepository.ensureMigrated() }
                 .onFailure { err -> debugWarn("VakitApplication", "Legacy worship migration failed", err) }
+            runCatching { VakitWidgetUpdater.publishWidgetPreviewsIfSupported(this@VakitApplication) }
+                .onFailure { err -> debugWarn("VakitApplication", "Widget preview publishing failed", err) }
         }
     }
 }
