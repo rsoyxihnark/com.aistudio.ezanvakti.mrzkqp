@@ -16,9 +16,15 @@ import com.example.model.CalculationMethod
 import com.example.model.CityOption
 import com.example.model.DailyPrayerTimes
 import com.example.model.DuaItem
+import com.example.model.FlipClockDisplayMode
+import com.example.model.FlipClockSize
+import com.example.model.FlipClockTheme
 import com.example.model.NotificationSoundMode
 import com.example.model.PrayerName
+import com.example.notifications.HourlyTimeChimeScheduler
+import com.example.notifications.HourlyTimeSpeaker
 import com.example.notifications.PrayerNotificationHelper
+import com.example.notifications.findNextPrayerAlertCandidate
 import com.example.ui.theme.ThemeMode
 import com.example.widgets.VakitWidgetUpdater
 import com.example.widgets.computeNextWidgetInfo
@@ -248,6 +254,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            settingsStore.ensureYatsi15DefaultMigrated()
             combine(
                 prayerLocationMethodFlow,
                 currentMonthKeyFlow
@@ -255,6 +262,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
                 .collect { (city, method) ->
                     refreshActiveMonths(city, method, cityLocalDate(city.timeZoneId))
                     alarmScheduler.scheduleNextAlarm(app)
+                    HourlyTimeChimeScheduler.scheduleIfEnabled(app)
                     VakitWidgetUpdater.updateAllWidgets(app)
                 }
         }
@@ -291,6 +299,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
                 cityLocalDate(prefs.selectedCity.timeZoneId)
             )
             alarmScheduler.scheduleNextAlarm(app)
+            HourlyTimeChimeScheduler.scheduleIfEnabled(app)
             VakitWidgetUpdater.updateAllWidgets(app)
         }
     }
@@ -307,7 +316,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             isLocatingGps.value = true
             gpsFeedback.value = null
             val languageCode = settingsStore.preferencesFlow.first().language.code
-            val result = locationHelper.fetchCurrentCity(languageCode)
+            val result = locationHelper.fetchCurrentCity(languageCode, forceFresh = true)
             result.onSuccess { city ->
                 settingsStore.updateLocation(city, isGps = true)
                 onResolved(city.name)
@@ -406,10 +415,52 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updatePrayerAlert(prayer: PrayerName, enabled: Boolean, leadMinutes: Int) {
+    fun updatePrayerAlert(prayer: PrayerName, enabled: Boolean, leadMinutesSet: Set<Int>) {
         viewModelScope.launch {
-            settingsStore.updatePrayerAlert(prayer, enabled, leadMinutes)
+            settingsStore.updatePrayerAlert(prayer, enabled, leadMinutesSet)
             alarmScheduler.scheduleNextAlarm(app)
+        }
+    }
+
+    fun setHourlyTimeAnnouncement(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateHourlyTimeAnnouncement(enabled)
+            if (enabled) {
+                HourlyTimeChimeScheduler.scheduleNext(app)
+            } else {
+                HourlyTimeChimeScheduler.cancel(app)
+            }
+        }
+    }
+
+    fun testHourlyTimeAnnouncement() {
+        viewModelScope.launch {
+            val prefs = settingsStore.preferencesFlow.first()
+            HourlyTimeSpeaker.speakCurrentTime(app, prefs.language)
+        }
+    }
+
+    fun setClockMode(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.updateClockMode(enabled)
+        }
+    }
+
+    fun setClockModeDisplay(mode: FlipClockDisplayMode) {
+        viewModelScope.launch {
+            settingsStore.updateClockModeDisplay(mode)
+        }
+    }
+
+    fun setClockModeTheme(theme: FlipClockTheme) {
+        viewModelScope.launch {
+            settingsStore.updateClockModeTheme(theme)
+        }
+    }
+
+    fun setClockModeSize(size: FlipClockSize) {
+        viewModelScope.launch {
+            settingsStore.updateClockModeSize(size)
         }
     }
 
@@ -602,30 +653,20 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         nowMillis: Long
     ): Pair<NextAlertSummary?, Long> {
         val zone = resolveCityZoneId(prefs.selectedCity.timeZoneId)
-        val baseDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        val formatter = TIME_FORMATTER
-
-        var bestMillis = Long.MAX_VALUE
-        var bestSummary: NextAlertSummary? = null
-
-        for (offset in 0L..1L) {
-            val date = baseDate.plusDays(offset)
-            val dayTimes = if (offset == 0L) todayTimes else tomorrowTimes
-            for (prayer in PrayerName.entries) {
-                val cfg = prefs.alertConfigs[prayer] ?: continue
-                if (!cfg.enabled) continue
-                val (hh, mm) = parseHhMmOrNull(dayTimes.timeFor(prayer)) ?: continue
-                val triggerZdt = date.atTime(LocalTime.of(hh, mm))
-                    .atZone(zone)
-                    .minusMinutes(cfg.leadMinutes.toLong())
-                val triggerMillis = triggerZdt.toInstant().toEpochMilli()
-                if (triggerMillis > nowMillis + 1000L && triggerMillis < bestMillis) {
-                    bestMillis = triggerMillis
-                    bestSummary = NextAlertSummary(prayer, triggerZdt.format(formatter), cfg.leadMinutes)
-                }
-            }
-        }
-        return bestSummary to bestMillis
+        val candidate = findNextPrayerAlertCandidate(
+            alertConfigs = prefs.alertConfigs,
+            todayTimes = todayTimes,
+            tomorrowTimes = tomorrowTimes,
+            zone = zone,
+            nowMillis = nowMillis,
+            minLeadBufferMillis = 1_000L
+        ) ?: return null to Long.MAX_VALUE
+        val summary = NextAlertSummary(
+            prayer = candidate.prayer,
+            triggerTimeText = candidate.triggerZonedDateTime.format(TIME_FORMATTER),
+            leadMinutes = candidate.leadMinutes
+        )
+        return summary to candidate.triggerMillis
     }
 
     private fun resolveDayTimes(

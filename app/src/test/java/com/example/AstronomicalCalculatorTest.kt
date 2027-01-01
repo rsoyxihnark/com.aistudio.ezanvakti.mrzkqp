@@ -33,10 +33,22 @@ import com.example.model.KazaPrayerType
 import com.example.model.PrayerName
 import com.example.ui.screens.computeQiblaAlignment
 import com.example.ui.screens.extractTrueAzimuthDegrees
+import com.example.ui.screens.extractTrueAzimuthWithMode
 import com.example.ui.screens.smoothCompassStep
 import com.example.ui.viewmodel.clampYearMonthToMinimum
+import com.example.data.local.parseLeadMinutesSet
+import com.example.model.AppLanguage
+import com.example.model.PrayerAlertConfig
+import android.content.pm.ActivityInfo
+import com.example.notifications.findNextPrayerAlertCandidate
+import com.example.notifications.formatPrayerReminderSpeech
+import com.example.notifications.formatSpokenTime
+import com.example.notifications.nextTopOfHourMillis
+import com.example.ui.screens.resolvePhysicalLandscapeOrientation
 import com.example.widgets.computeCurrentPrayer
 import com.example.widgets.computeNextWidgetInfo
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -411,12 +423,14 @@ class AstronomicalCalculatorTest {
         val sp = kotlin.math.sin(pitch60).toFloat()
         val cr = kotlin.math.cos(roll35).toFloat()
         val sr = kotlin.math.sin(roll35).toFloat()
-        val uprightWristRolledNorth = floatArrayOf(
-            cr, sr, 0f,
-            -cp * sr, cp * cr, -sp,
-            -sp * sr, sp * cr, cp
+        val tiltedReadingRolledNorth = floatArrayOf(
+            cr, 0f, sr,
+            sp * sr, cp, -sp * cr,
+            -cp * sr, sp, cp * cr
         )
-        assertEquals(0f, extractTrueAzimuthDegrees(uprightWristRolledNorth, 0f), 0.05f)
+        val (tiltedDeg, tiltedUpright) = extractTrueAzimuthWithMode(tiltedReadingRolledNorth, 0f, currentlyUpright = false)
+        assertEquals(0f, tiltedDeg, 0.05f)
+        assertEquals(false, tiltedUpright)
 
         val pitch85 = Math.toRadians(85.0)
         val cp85 = kotlin.math.cos(pitch85).toFloat()
@@ -462,6 +476,48 @@ class AstronomicalCalculatorTest {
         )
         assertEquals(2.5f, wrapSmoothed, 0.01f)
         assertEquals(362.5f, wrapContinuous, 0.01f)
+
+        val pitch45 = Math.toRadians(45.0)
+        val cp45 = kotlin.math.cos(pitch45).toFloat()
+        val sp45 = kotlin.math.sin(pitch45).toFloat()
+        val boundary45Mat = floatArrayOf(
+            1f, 0f, 0f,
+            0f, cp45, -sp45,
+            0f, sp45, cp45
+        )
+        val (_, staysFlat) = extractTrueAzimuthWithMode(boundary45Mat, 0f, currentlyUpright = false)
+        val (_, exitsToFlatAt45) = extractTrueAzimuthWithMode(boundary45Mat, 0f, currentlyUpright = true)
+        assertEquals(false, staysFlat)
+        assertEquals(false, exitsToFlatAt45)
+
+        val (uprightDeg, entersUpright) = extractTrueAzimuthWithMode(uprightEast, 0f, currentlyUpright = false)
+        assertEquals(90f, uprightDeg, 0.01f)
+        assertEquals(true, entersUpright)
+
+        val (flatDeg, exitsToFlat) = extractTrueAzimuthWithMode(flatNorth, 0f, currentlyUpright = true)
+        assertEquals(0f, flatDeg, 0.01f)
+        assertEquals(false, exitsToFlat)
+
+        val sideRoll85 = Math.toRadians(85.0)
+        val c85 = kotlin.math.cos(sideRoll85).toFloat()
+        val s85 = kotlin.math.sin(sideRoll85).toFloat()
+        val flatSideEdgeNorth = floatArrayOf(
+            c85, 0f, s85,
+            0f, 1f, 0f,
+            -s85, 0f, c85
+        )
+        val (sideDeg, sideUpright) = extractTrueAzimuthWithMode(flatSideEdgeNorth, 0f, currentlyUpright = false)
+        assertEquals(0f, sideDeg, 0.01f)
+        assertEquals(false, sideUpright)
+
+        val sidewaysEdge = floatArrayOf(
+            0f, 0f, 0f,
+            0f, 0f, 0f,
+            1f, 0f, 0f
+        )
+        val (edgeDeg, edgeMode) = extractTrueAzimuthWithMode(sidewaysEdge, 0f, currentlyUpright = true)
+        assertTrue(edgeDeg.isNaN())
+        assertEquals(true, edgeMode)
     }
 
     @Test
@@ -890,6 +946,144 @@ class AstronomicalCalculatorTest {
         assertEquals(listOf(2, 2), requestedMethods)
         assertEquals(1, fakeDao.getMonth(repo.locationKey(istanbul, CalculationMethod.ISNA), 2026, 2).size)
         assertEquals(0, fakeDao.getMonth(repo.locationKey(istanbul, CalculationMethod.DIYANET), 2026, 2).size)
+    }
+
+    @Test
+    fun multiSelectLeadTimesParseAndScheduleChronologically() {
+        assertEquals(setOf(0, 15), parseLeadMinutesSet("30, 0, 15, 15"))
+        assertEquals(setOf(0), parseLeadMinutesSet("  , invalid"))
+        assertEquals(setOf(0, 15), parseLeadMinutesSet("-5, 999"))
+
+        val today = AstronomicalPrayerCalculator.calculateDay(2026, 12, 28, 41.0082, 28.9784, 3.0, "İstanbul")
+        val tomorrow = AstronomicalPrayerCalculator.calculateDay(2026, 12, 29, 41.0082, 28.9784, 3.0, "İstanbul")
+        val zone = ZoneId.of("Europe/Istanbul")
+        val (dhuhrH, dhuhrM) = parseHhMmOrNull(today.ogle)!!
+        val dhuhrZdt = LocalDateTime.of(2026, 12, 28, dhuhrH, dhuhrM).atZone(zone)
+        val alerts = PrayerName.entries.associateWith { prayer ->
+            PrayerAlertConfig(
+                prayer = prayer,
+                enabled = prayer == PrayerName.OGLE,
+                leadMinutesSet = setOf(0, 15)
+            )
+        }
+
+        val beforeLead = findNextPrayerAlertCandidate(
+            alertConfigs = alerts,
+            todayTimes = today,
+            tomorrowTimes = tomorrow,
+            zone = zone,
+            nowMillis = dhuhrZdt.minusMinutes(20).toInstant().toEpochMilli()
+        )
+        assertNotNull(beforeLead)
+        assertEquals(PrayerName.OGLE, beforeLead?.prayer)
+        assertEquals(15, beforeLead?.leadMinutes)
+
+        val afterLeadBeforeExact = findNextPrayerAlertCandidate(
+            alertConfigs = alerts,
+            todayTimes = today,
+            tomorrowTimes = tomorrow,
+            zone = zone,
+            nowMillis = dhuhrZdt.minusMinutes(10).toInstant().toEpochMilli()
+        )
+        assertNotNull(afterLeadBeforeExact)
+        assertEquals(PrayerName.OGLE, afterLeadBeforeExact?.prayer)
+        assertEquals(0, afterLeadBeforeExact?.leadMinutes)
+    }
+
+    @Test
+    fun hourlySpokenTimeFormatsTurkishAndEnglishAndSchedulesTopOfHour() {
+        assertEquals("İyi geceler efendim, saat gece yarısı", formatSpokenTime(0, 0, AppLanguage.TR))
+        assertEquals("Günaydın efendim, saat dokuz", formatSpokenTime(9, 0, AppLanguage.TR))
+        assertEquals("Günaydın efendim, saat on", formatSpokenTime(10, 0, AppLanguage.TR))
+        assertEquals("Efendim, saat on dört", formatSpokenTime(14, 0, AppLanguage.TR))
+        assertEquals("Günaydın efendim, saat dokuz sıfır beş", formatSpokenTime(9, 5, AppLanguage.TR))
+        assertEquals("Efendim, saat on üç on sekiz", formatSpokenTime(13, 18, AppLanguage.TR))
+        assertEquals("Efendim, saat on altı yirmi beş", formatSpokenTime(16, 25, AppLanguage.TR))
+
+        assertEquals("Good night, it is 12 midnight", formatSpokenTime(0, 0, AppLanguage.EN))
+        assertEquals("Good morning, it is 9 o'clock AM", formatSpokenTime(9, 0, AppLanguage.EN))
+        assertEquals("It is 12 noon", formatSpokenTime(12, 0, AppLanguage.EN))
+        assertEquals("It is 2 o'clock PM", formatSpokenTime(14, 0, AppLanguage.EN))
+        assertEquals("Good morning, it is 9 oh 5 AM", formatSpokenTime(9, 5, AppLanguage.EN))
+        assertEquals("It is 4 25 PM", formatSpokenTime(16, 25, AppLanguage.EN))
+
+        val zone = ZoneId.of("Europe/Istanbul")
+        val nowMillis = LocalDateTime.of(2026, 12, 28, 14, 37, 42).atZone(zone).toInstant().toEpochMilli()
+        val expectedMillis = LocalDateTime.of(2026, 12, 28, 15, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expectedMillis, nextTopOfHourMillis(nowMillis, zone))
+
+        val lateNight = LocalDateTime.of(2026, 12, 28, 23, 45, 0).atZone(zone).toInstant().toEpochMilli()
+        val midnight = LocalDateTime.of(2026, 12, 29, 0, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(midnight, nextTopOfHourMillis(lateNight, zone))
+
+        val afterMidnight = LocalDateTime.of(2026, 12, 29, 0, 15, 0).atZone(zone).toInstant().toEpochMilli()
+        val nineAm = LocalDateTime.of(2026, 12, 29, 9, 0, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(nineAm, nextTopOfHourMillis(afterMidnight, zone))
+    }
+
+    @Test
+    fun prayerReminderSpeechMatches15MinuteRuleAndOrientationDetectsBothLandscapeSides() {
+        assertEquals(
+            "Akşam namazı için son 15 dakika kaldı efendim.",
+            formatPrayerReminderSpeech(PrayerName.YATSI, 15, AppLanguage.TR)
+        )
+        assertEquals(
+            "İkindi namazı için son 15 dakika kaldı efendim.",
+            formatPrayerReminderSpeech(PrayerName.AKSAM, 15, AppLanguage.TR)
+        )
+        assertEquals(
+            "Sabah namazı için son 15 dakika kaldı efendim.",
+            formatPrayerReminderSpeech(PrayerName.GUNES, 15, AppLanguage.TR)
+        )
+        assertEquals(
+            "Yatsı namazı için son 15 dakika kaldı efendim.",
+            formatPrayerReminderSpeech(PrayerName.IMSAK, 15, AppLanguage.TR)
+        )
+        assertEquals(
+            "15 minutes remaining for Maghrib prayer.",
+            formatPrayerReminderSpeech(PrayerName.YATSI, 15, AppLanguage.EN)
+        )
+        assertNull(formatPrayerReminderSpeech(PrayerName.YATSI, 0, AppLanguage.TR))
+
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            resolvePhysicalLandscapeOrientation(270, null)
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            resolvePhysicalLandscapeOrientation(90, null)
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            resolvePhysicalLandscapeOrientation(220, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        )
+        assertNull(
+            resolvePhysicalLandscapeOrientation(0, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        )
+        assertNull(
+            resolvePhysicalLandscapeOrientation(355, ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            resolvePhysicalLandscapeOrientation(-1, ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            com.example.ui.screens.resolvePhysicalLandscapeFromAccel(9.8f, 0f, 0f, null)
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            com.example.ui.screens.resolvePhysicalLandscapeFromAccel(-9.8f, 0f, 0f, null)
+        )
+        assertNull(
+            com.example.ui.screens.resolvePhysicalLandscapeFromAccel(4.0f, 0f, 8.9f, null)
+        )
+        assertNull(
+            com.example.ui.screens.resolvePhysicalLandscapeFromAccel(6.0f, 6.0f, 0f, null)
+        )
+        assertNull(
+            com.example.ui.screens.resolvePhysicalLandscapeFromAccel(0f, 9.8f, 0f, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        )
     }
 
     private class FakePrayerTimesDao : PrayerTimesDao {

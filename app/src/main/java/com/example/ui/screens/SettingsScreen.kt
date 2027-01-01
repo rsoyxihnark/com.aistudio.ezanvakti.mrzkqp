@@ -36,11 +36,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +81,9 @@ import com.example.data.local.UserPreferences
 import com.example.localization.LocalAppStrings
 import com.example.model.AppLanguage
 import com.example.model.CalculationMethod
+import com.example.model.FlipClockDisplayMode
+import com.example.model.FlipClockSize
+import com.example.model.FlipClockTheme
 import com.example.model.NotificationSoundMode
 import com.example.model.PrayerAlertConfig
 import com.example.model.PrayerName
@@ -90,11 +96,18 @@ fun SettingsScreen(
     nextAlert: NextAlertSummary?,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
-    onUpdatePrayerAlert: (PrayerName, Boolean, Int) -> Unit,
+    onUpdatePrayerAlert: (PrayerName, Boolean, Set<Int>) -> Unit,
     onSetSoundMode: (NotificationSoundMode) -> Unit,
     onSetCalculationMethod: (CalculationMethod) -> Unit = {},
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetHourlyTimeAnnouncement: (Boolean) -> Unit = {},
+    onTestHourlyTimeAnnouncement: () -> Unit = {},
+    onSetClockMode: (Boolean) -> Unit = {},
+    onSetClockModeDisplay: (FlipClockDisplayMode) -> Unit = {},
+    onSetClockModeTheme: (FlipClockTheme) -> Unit = {},
+    onSetClockModeSize: (FlipClockSize) -> Unit = {},
+    onPreviewClockMode: () -> Unit = {},
     onSendTestNotification: () -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -105,6 +118,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val isTr = strings.language == AppLanguage.TR
     var testSentBanner by remember { mutableStateOf(false) }
+    var voiceTestBanner by remember { mutableStateOf(false) }
     var canScheduleExact by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -127,6 +141,13 @@ fun SettingsScreen(
         if (testSentBanner) {
             delay(3500L)
             testSentBanner = false
+        }
+    }
+
+    LaunchedEffect(voiceTestBanner) {
+        if (voiceTestBanner) {
+            delay(3500L)
+            voiceTestBanner = false
         }
     }
 
@@ -324,15 +345,34 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = strings.multiSelectHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
 
                 PrayerName.entries.forEachIndexed { index, prayer ->
-                    val cfg = preferences.alertConfigs[prayer] ?: PrayerAlertConfig(prayer, true, 0)
+                    val cfg = preferences.alertConfigs[prayer] ?: PrayerAlertConfig(prayer, true, setOf(0))
                     PrayerAlertSettingRow(
                         prayer = prayer,
                         config = cfg,
-                        onToggle = { enabled -> onUpdatePrayerAlert(prayer, enabled, cfg.leadMinutes) },
-                        onLeadChange = { mins -> onUpdatePrayerAlert(prayer, cfg.enabled, mins) }
+                        onToggle = { enabled -> onUpdatePrayerAlert(prayer, enabled, cfg.leadMinutesSet) },
+                        onToggleLead = { mins ->
+                            val currentSet = cfg.leadMinutesSet
+                            val nextSet = if (currentSet.contains(mins)) {
+                                currentSet - mins
+                            } else {
+                                (currentSet + mins).toSortedSet()
+                            }
+                            if (nextSet.isEmpty()) {
+                                onUpdatePrayerAlert(prayer, false, currentSet)
+                            } else {
+                                onUpdatePrayerAlert(prayer, true, nextSet)
+                            }
+                        }
                     )
                     if (index < PrayerName.entries.lastIndex) {
                         HorizontalDivider(
@@ -390,6 +430,360 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        SectionHeader(
+            icon = Icons.Rounded.Schedule,
+            title = strings.clockModeSectionTitle
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .toggleable(
+                            value = preferences.hourlyTimeAnnouncementEnabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetHourlyTimeAnnouncement(it)
+                            }
+                        )
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (preferences.hourlyTimeAnnouncementEnabled) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RecordVoiceOver,
+                                contentDescription = null,
+                                tint = if (preferences.hourlyTimeAnnouncementEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.hourlyAnnouncementTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.hourlyAnnouncementSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = preferences.hourlyTimeAnnouncementEnabled,
+                        onCheckedChange = null,
+                        modifier = Modifier.testTag("settings_switch_hourly_announcement")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTestHourlyTimeAnnouncement()
+                        voiceTestBanner = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("test_hourly_announcement_button")
+                ) {
+                    Text(strings.hourlyAnnouncementTestButton)
+                }
+
+                AnimatedVisibility(
+                    visible = voiceTestBanner,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.hourlyAnnouncementTestFeedback,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .toggleable(
+                            value = preferences.clockModeEnabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetClockMode(it)
+                            }
+                        )
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (preferences.clockModeEnabled) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = if (preferences.clockModeEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.clockModeTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.clockModeSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = preferences.clockModeEnabled,
+                        onCheckedChange = null,
+                        modifier = Modifier.testTag("settings_switch_clock_mode")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = strings.clockModeDisplayLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        FlipClockDisplayMode.NORMAL_CLOCK to strings.clockModeOptionNormal,
+                        FlipClockDisplayMode.NEXT_PRAYER to strings.clockModeOptionNextPrayer
+                    ).forEach { (mode, label) ->
+                        val isSelected = preferences.clockModeDisplay == mode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetClockModeDisplay(mode)
+                                }
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clock_mode_display_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = strings.clockModeThemeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        FlipClockTheme.MYSTIC_FOREST to strings.clockThemeForest,
+                        FlipClockTheme.AMOLED_BLACK to strings.clockThemeAmoled,
+                        FlipClockTheme.DESERT_DUSK to strings.clockThemeDesert,
+                        FlipClockTheme.EMERALD_MOSQUE to strings.clockThemeEmerald
+                    ).forEach { (themeOption, label) ->
+                        val isSelected = preferences.clockModeTheme == themeOption
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetClockModeTheme(themeOption)
+                                }
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clock_mode_theme_${themeOption.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = strings.clockModeSizeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        FlipClockSize.SMALL to strings.clockSizeSmall,
+                        FlipClockSize.MEDIUM to strings.clockSizeMedium,
+                        FlipClockSize.LARGE to strings.clockSizeLarge
+                    ).forEach { (sizeOption, label) ->
+                        val isSelected = preferences.clockModeSize == sizeOption
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSetClockModeSize(sizeOption)
+                                }
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("clock_mode_size_${sizeOption.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPreviewClockMode()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("preview_clock_mode_button")
+                ) {
+                    Text(strings.clockModePreviewButton)
                 }
             }
         }
@@ -553,7 +947,7 @@ private fun PrayerAlertSettingRow(
     prayer: PrayerName,
     config: PrayerAlertConfig,
     onToggle: (Boolean) -> Unit,
-    onLeadChange: (Int) -> Unit
+    onToggleLead: (Int) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val haptics = LocalHapticFeedback.current
@@ -573,6 +967,21 @@ private fun PrayerAlertSettingRow(
         },
         label = "alert_badge_tint"
     )
+    val summaryText = remember(config.enabled, config.leadMinutesSet, prayer, strings) {
+        if (!config.enabled) {
+            ""
+        } else {
+            config.leadMinutesSet.sorted().joinToString(" · ") { mins ->
+                if (mins == 0) {
+                    strings.atPrayerTime
+                } else {
+                    val ending = strings.endingPrayerShort(prayer)
+                    if (ending != null) "${strings.minutesBefore(mins)} ($ending)"
+                    else strings.minutesBefore(mins)
+                }
+            }
+        }
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -610,11 +1019,20 @@ private fun PrayerAlertSettingRow(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = strings.prayerName(prayer),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.prayerName(prayer),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (summaryText.isNotEmpty()) {
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
             Switch(
                 checked = config.enabled,
@@ -634,14 +1052,24 @@ private fun PrayerAlertSettingRow(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(0, 15, 30, 45).forEach { mins ->
+                listOf(0, 15).forEach { mins ->
+                    val isSelected = config.leadMinutesSet.contains(mins)
                     FilterChip(
-                        selected = config.leadMinutes == mins,
+                        selected = isSelected,
                         onClick = {
-                            if (config.leadMinutes != mins) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onLeadChange(mins)
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleLead(mins)
+                        },
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
+                        } else {
+                            null
                         },
                         label = {
                             Text(
@@ -649,7 +1077,9 @@ private fun PrayerAlertSettingRow(
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
                             )
                         },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("alert_chip_${prayer.name.lowercase()}_$mins")
                     )
                 }
             }

@@ -13,6 +13,9 @@ import com.example.domain.CityCatalog
 import com.example.model.AppLanguage
 import com.example.model.CalculationMethod
 import com.example.model.CityOption
+import com.example.model.FlipClockDisplayMode
+import com.example.model.FlipClockSize
+import com.example.model.FlipClockTheme
 import com.example.model.NotificationSoundMode
 import com.example.model.PrayerAlertConfig
 import com.example.model.PrayerName
@@ -33,10 +36,15 @@ data class UserPreferences(
         PrayerAlertConfig(
             prayer = prayer,
             enabled = prayer != PrayerName.GUNES,
-            leadMinutes = 0
+            leadMinutesSet = if (prayer == PrayerName.YATSI) setOf(0, 15) else setOf(0)
         )
     },
-    val selectedDhikrId: String = "subhanallah"
+    val selectedDhikrId: String = "subhanallah",
+    val hourlyTimeAnnouncementEnabled: Boolean = true,
+    val clockModeEnabled: Boolean = false,
+    val clockModeDisplay: FlipClockDisplayMode = FlipClockDisplayMode.NORMAL_CLOCK,
+    val clockModeTheme: FlipClockTheme = FlipClockTheme.MYSTIC_FOREST,
+    val clockModeSize: FlipClockSize = FlipClockSize.MEDIUM
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -55,9 +63,16 @@ class SettingsDataStore(private val context: Context) {
         val SOUND_MODE = stringPreferencesKey("sound_mode")
         val CALCULATION_METHOD = stringPreferencesKey("calculation_method")
         val SELECTED_DHIKR_ID = stringPreferencesKey("selected_dhikr_id")
+        val HOURLY_TIME_ANNOUNCEMENT = booleanPreferencesKey("hourly_time_announcement_enabled")
+        val CLOCK_MODE_ENABLED = booleanPreferencesKey("clock_mode_enabled")
+        val CLOCK_MODE_DISPLAY = stringPreferencesKey("clock_mode_display")
+        val CLOCK_MODE_THEME = stringPreferencesKey("clock_mode_theme")
+        val CLOCK_MODE_SIZE = stringPreferencesKey("clock_mode_size")
+        val YATSI_15_DEFAULT_APPLIED = booleanPreferencesKey("yatsi_15_default_applied_v1")
 
         fun prayerEnabled(prayer: PrayerName) = booleanPreferencesKey("alert_enabled_${prayer.name}")
         fun prayerLead(prayer: PrayerName) = intPreferencesKey("alert_lead_${prayer.name}")
+        fun prayerLeads(prayer: PrayerName) = stringPreferencesKey("alert_leads_${prayer.name}")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -92,11 +107,30 @@ class SettingsDataStore(private val context: Context) {
             CalculationMethod.entries.firstOrNull { it.name == name }
         } ?: CalculationMethod.DIYANET
 
+        val yatsiDefaultApplied = prefs[Keys.YATSI_15_DEFAULT_APPLIED] ?: false
         val alerts = PrayerName.entries.associateWith { prayer ->
+            val rawSet = prefs[Keys.prayerLeads(prayer)]
+            val parsedLeadSet = if (rawSet != null) {
+                parseLeadMinutesSet(rawSet)
+            } else {
+                val legacy = prefs[Keys.prayerLead(prayer)]
+                if (legacy != null) normalizeLeadMinutesSet(listOf(legacy))
+                else if (prayer == PrayerName.YATSI) setOf(0, 15) else setOf(0)
+            }
+            val leadSet = when {
+                prayer == PrayerName.YATSI && !yatsiDefaultApplied -> (parsedLeadSet + 15).toSortedSet()
+                prayer == PrayerName.AKSAM && !yatsiDefaultApplied -> (parsedLeadSet - 15).toSortedSet().ifEmpty { setOf(0) }
+                else -> parsedLeadSet
+            }
+            val enabled = if (prayer == PrayerName.YATSI && !yatsiDefaultApplied) {
+                true
+            } else {
+                prefs[Keys.prayerEnabled(prayer)] ?: (prayer != PrayerName.GUNES)
+            }
             PrayerAlertConfig(
                 prayer = prayer,
-                enabled = prefs[Keys.prayerEnabled(prayer)] ?: (prayer != PrayerName.GUNES),
-                leadMinutes = (prefs[Keys.prayerLead(prayer)] ?: 0).coerceIn(0, 120)
+                enabled = enabled,
+                leadMinutesSet = leadSet
             )
         }
 
@@ -108,7 +142,18 @@ class SettingsDataStore(private val context: Context) {
             soundMode = soundMode,
             calculationMethod = calculationMethod,
             alertConfigs = alerts,
-            selectedDhikrId = prefs[Keys.SELECTED_DHIKR_ID] ?: "subhanallah"
+            selectedDhikrId = prefs[Keys.SELECTED_DHIKR_ID] ?: "subhanallah",
+            hourlyTimeAnnouncementEnabled = prefs[Keys.HOURLY_TIME_ANNOUNCEMENT] ?: true,
+            clockModeEnabled = prefs[Keys.CLOCK_MODE_ENABLED] ?: false,
+            clockModeDisplay = prefs[Keys.CLOCK_MODE_DISPLAY]?.let { name ->
+                FlipClockDisplayMode.entries.firstOrNull { it.name == name }
+            } ?: FlipClockDisplayMode.NORMAL_CLOCK,
+            clockModeTheme = prefs[Keys.CLOCK_MODE_THEME]?.let { name ->
+                FlipClockTheme.entries.firstOrNull { it.name == name }
+            } ?: FlipClockTheme.MYSTIC_FOREST,
+            clockModeSize = prefs[Keys.CLOCK_MODE_SIZE]?.let { name ->
+                FlipClockSize.entries.firstOrNull { it.name == name }
+            } ?: FlipClockSize.MEDIUM
         )
     }
 
@@ -153,10 +198,40 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun updatePrayerAlert(prayer: PrayerName, enabled: Boolean, leadMinutes: Int) {
+    suspend fun updatePrayerAlert(prayer: PrayerName, enabled: Boolean, leadMinutesSet: Set<Int>) {
+        val normalized = normalizeLeadMinutesSet(leadMinutesSet)
         context.dataStore.edit { prefs ->
             prefs[Keys.prayerEnabled(prayer)] = enabled
-            prefs[Keys.prayerLead(prayer)] = leadMinutes
+            prefs[Keys.prayerLeads(prayer)] = normalized.joinToString(",")
+            prefs[Keys.prayerLead(prayer)] = normalized.first()
+            if (prayer == PrayerName.YATSI || prayer == PrayerName.AKSAM) {
+                prefs[Keys.YATSI_15_DEFAULT_APPLIED] = true
+            }
+        }
+    }
+
+    suspend fun ensureYatsi15DefaultMigrated() {
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.YATSI_15_DEFAULT_APPLIED] == true) return@edit
+            val yatsiRaw = prefs[Keys.prayerLeads(PrayerName.YATSI)]
+            val yatsiCurrent = if (yatsiRaw != null) {
+                parseLeadMinutesSet(yatsiRaw)
+            } else {
+                val legacy = prefs[Keys.prayerLead(PrayerName.YATSI)]
+                if (legacy != null) normalizeLeadMinutesSet(listOf(legacy)) else setOf(0)
+            }
+            val yatsiUpdated = (yatsiCurrent + 15).toSortedSet()
+            prefs[Keys.prayerEnabled(PrayerName.YATSI)] = true
+            prefs[Keys.prayerLeads(PrayerName.YATSI)] = yatsiUpdated.joinToString(",")
+            prefs[Keys.prayerLead(PrayerName.YATSI)] = yatsiUpdated.first()
+
+            val aksamRaw = prefs[Keys.prayerLeads(PrayerName.AKSAM)]
+            if (aksamRaw != null) {
+                val aksamUpdated = (parseLeadMinutesSet(aksamRaw) - 15).toSortedSet().ifEmpty { sortedSetOf(0) }
+                prefs[Keys.prayerLeads(PrayerName.AKSAM)] = aksamUpdated.joinToString(",")
+                prefs[Keys.prayerLead(PrayerName.AKSAM)] = aksamUpdated.first()
+            }
+            prefs[Keys.YATSI_15_DEFAULT_APPLIED] = true
         }
     }
 
@@ -165,4 +240,51 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.SELECTED_DHIKR_ID] = dhikrId
         }
     }
+
+    suspend fun updateHourlyTimeAnnouncement(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HOURLY_TIME_ANNOUNCEMENT] = enabled
+        }
+    }
+
+    suspend fun updateClockMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CLOCK_MODE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateClockModeDisplay(mode: FlipClockDisplayMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CLOCK_MODE_DISPLAY] = mode.name
+        }
+    }
+
+    suspend fun updateClockModeTheme(theme: FlipClockTheme) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CLOCK_MODE_THEME] = theme.name
+        }
+    }
+
+    suspend fun updateClockModeSize(size: FlipClockSize) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CLOCK_MODE_SIZE] = size.name
+        }
+    }
+}
+
+private fun normalizeLeadMinutesSet(values: Iterable<Int>): Set<Int> {
+    val result = sortedSetOf<Int>()
+    for (value in values) {
+        when {
+            value <= 0 -> result.add(0)
+            else -> result.add(15)
+        }
+    }
+    return if (result.isEmpty()) setOf(0) else result
+}
+
+internal fun parseLeadMinutesSet(raw: String): Set<Int> {
+    val parsed = raw.split(',')
+        .mapNotNull { it.trim().toIntOrNull() }
+    return normalizeLeadMinutesSet(parsed)
 }

@@ -24,6 +24,7 @@ import com.example.domain.resolveCityZoneId
 import com.example.domain.vakitBackgroundScope
 import com.example.localization.stringsFor
 import com.example.model.AppLanguage
+import com.example.model.DailyPrayerTimes
 import com.example.model.NotificationSoundMode
 import com.example.model.PrayerAlertConfig
 import com.example.model.PrayerName
@@ -33,6 +34,55 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+internal data class ScheduledAlertCandidate(
+    val triggerMillis: Long,
+    val triggerZonedDateTime: ZonedDateTime,
+    val prayer: PrayerName,
+    val timeText: String,
+    val leadMinutes: Int
+)
+
+internal fun findNextPrayerAlertCandidate(
+    alertConfigs: Map<PrayerName, PrayerAlertConfig>,
+    todayTimes: DailyPrayerTimes,
+    tomorrowTimes: DailyPrayerTimes,
+    zone: ZoneId,
+    nowMillis: Long,
+    minLeadBufferMillis: Long = 1_000L
+): ScheduledAlertCandidate? {
+    val baseDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    var best: ScheduledAlertCandidate? = null
+
+    for (offset in 0L..1L) {
+        val targetDate = baseDate.plusDays(offset)
+        val dayTimes = if (offset == 0L) todayTimes else tomorrowTimes
+        for (prayer in PrayerName.entries) {
+            val cfg = alertConfigs[prayer] ?: continue
+            if (!cfg.enabled) continue
+            val hhmm = dayTimes.timeFor(prayer)
+            val (hh, mm) = parseHhMmOrNull(hhmm) ?: continue
+            val prayerZdt = targetDate.atTime(LocalTime.of(hh, mm)).atZone(zone)
+            for (leadMins in cfg.leadMinutesSet) {
+                val safeLead = leadMins.coerceIn(0, 120)
+                val triggerZdt = prayerZdt.minusMinutes(safeLead.toLong())
+                val triggerMillis = triggerZdt.toInstant().toEpochMilli()
+                if (triggerMillis > nowMillis + minLeadBufferMillis && (best == null || triggerMillis < best.triggerMillis)) {
+                    best = ScheduledAlertCandidate(
+                        triggerMillis = triggerMillis,
+                        triggerZonedDateTime = triggerZdt,
+                        prayer = prayer,
+                        timeText = hhmm,
+                        leadMinutes = safeLead
+                    )
+                }
+            }
+        }
+    }
+    return best
+}
 
 object PrayerNotificationHelper {
 
@@ -110,7 +160,21 @@ object PrayerNotificationHelper {
 
         val strings = stringsFor(language)
         val prayerLabel = strings.prayerName(prayer)
-        val title = if (leadMinutes > 0) {
+        val title = if (leadMinutes == 15) {
+            val endingName = when (prayer) {
+                PrayerName.GUNES -> if (language == AppLanguage.TR) "Sabah Namazı" else "Fajr"
+                PrayerName.IKINDI -> strings.prayerName(PrayerName.OGLE)
+                PrayerName.AKSAM -> strings.prayerName(PrayerName.IKINDI)
+                PrayerName.YATSI -> strings.prayerName(PrayerName.AKSAM)
+                PrayerName.IMSAK -> strings.prayerName(PrayerName.YATSI)
+                PrayerName.OGLE -> null
+            }
+            if (endingName != null) {
+                if (language == AppLanguage.TR) "$endingName Bitiyor (15 dk)" else "$endingName Ending (15 min)"
+            } else {
+                if (language == AppLanguage.TR) "$prayerLabel Vaktine 15 Dakika" else "15 min until $prayerLabel"
+            }
+        } else if (leadMinutes > 0) {
             if (language == AppLanguage.TR) {
                 "$prayerLabel Vaktine $leadMinutes Dakika"
             } else {
@@ -124,7 +188,12 @@ object PrayerNotificationHelper {
             }
         }
 
-        val body = if (language == AppLanguage.TR) {
+        val body = if (leadMinutes == 15) {
+            val spokenLine = formatPrayerReminderSpeech(prayer, leadMinutes, language)
+            if (spokenLine != null) "$cityName · $spokenLine"
+            else if (language == AppLanguage.TR) "$cityName için $prayerLabel vakti: $timeText"
+            else "$prayerLabel time in $cityName: $timeText"
+        } else if (language == AppLanguage.TR) {
             "$cityName için $prayerLabel vakti: $timeText"
         } else {
             "$prayerLabel time in $cityName: $timeText"
@@ -161,7 +230,8 @@ object PrayerNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(1000 + prayer.index, notification)
+            val notificationId = 1000 + prayer.index * 100 + leadMinutes.coerceIn(0, 99)
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (_: SecurityException) {
         }
     }
@@ -186,38 +256,14 @@ class PrayerAlarmScheduler(private val context: Context) {
 
         val nowMillis = System.currentTimeMillis()
         val zone = resolveCityZoneId(prefs.selectedCity.timeZoneId)
-        val baseDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        data class Candidate(
-            val triggerMillis: Long,
-            val prayer: PrayerName,
-            val timeText: String,
-            val leadMinutes: Int
+        val next = findNextPrayerAlertCandidate(
+            alertConfigs = prefs.alertConfigs,
+            todayTimes = today,
+            tomorrowTimes = tomorrow,
+            zone = zone,
+            nowMillis = nowMillis,
+            minLeadBufferMillis = 5_000L
         )
-
-        val candidates = mutableListOf<Candidate>()
-
-        fun collectForDay(dayOffset: Long, times: com.example.model.DailyPrayerTimes) {
-            val targetDate = baseDate.plusDays(dayOffset)
-            PrayerName.entries.forEach { prayer ->
-                val cfg: PrayerAlertConfig = prefs.alertConfigs[prayer] ?: return@forEach
-                if (!cfg.enabled) return@forEach
-                val hhmm = times.timeFor(prayer)
-                val (hh, mm) = parseHhMmOrNull(hhmm) ?: return@forEach
-                val triggerMillis = targetDate.atTime(LocalTime.of(hh, mm))
-                    .atZone(zone)
-                    .minusMinutes(cfg.leadMinutes.toLong())
-                    .toInstant()
-                    .toEpochMilli()
-                if (triggerMillis > nowMillis + 5_000L) {
-                    candidates.add(Candidate(triggerMillis, prayer, hhmm, cfg.leadMinutes))
-                }
-            }
-        }
-
-        collectForDay(0L, today)
-        collectForDay(1L, tomorrow)
-
-        val next = candidates.minByOrNull { it.triggerMillis }
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
@@ -256,18 +302,29 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prayerIdx = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_PRAYER_INDEX, -1)
         if (prayerIdx < 0) return
+        val prayer = PrayerName.fromIndex(prayerIdx)
         val timeText = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_TIME_TEXT) ?: ""
         val cityName = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_CITY_NAME) ?: ""
         val leadMinutes = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_LEAD_MINUTES, 0)
 
         val pendingResult = goAsync()
+        val finishCalled = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun safeFinish() {
+            if (finishCalled.compareAndSet(false, true)) {
+                pendingResult.finish()
+            }
+        }
         vakitBackgroundScope.launch {
             try {
-                val app = context.applicationContext as? VakitApplication ?: return@launch
+                val app = context.applicationContext as? VakitApplication
+                if (app == null) {
+                    safeFinish()
+                    return@launch
+                }
                 val prefs = app.container.settingsDataStore.preferencesFlow.first()
                 PrayerNotificationHelper.showPrayerNotification(
                     context = context,
-                    prayer = PrayerName.fromIndex(prayerIdx),
+                    prayer = prayer,
                     timeText = timeText,
                     cityName = cityName,
                     leadMinutes = leadMinutes,
@@ -276,12 +333,28 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 )
                 app.container.alarmScheduler.scheduleNextAlarm(app)
                 VakitWidgetUpdater.refreshAllWidgetsSync(context)
+
+                val reminderSpeech = if (prefs.soundMode != NotificationSoundMode.SILENT) {
+                    formatPrayerReminderSpeech(prayer, leadMinutes, prefs.language)
+                } else {
+                    null
+                }
+                if (reminderSpeech != null) {
+                    HourlyTimeSpeaker.speakText(
+                        appContext = context.applicationContext,
+                        text = reminderSpeech,
+                        language = prefs.language,
+                        onComplete = { safeFinish() }
+                    )
+                } else {
+                    safeFinish()
+                }
             } catch (ce: CancellationException) {
+                safeFinish()
                 throw ce
             } catch (e: Exception) {
                 debugWarn("PrayerAlarmReceiver", "Alarm handling failed", e)
-            } finally {
-                pendingResult.finish()
+                safeFinish()
             }
         }
     }
@@ -301,6 +374,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as? VakitApplication ?: return@launch
                 app.container.alarmScheduler.scheduleNextAlarm(app)
+                HourlyTimeChimeScheduler.scheduleIfEnabled(app)
                 VakitWidgetUpdater.refreshAllWidgetsSync(context)
             } catch (ce: CancellationException) {
                 throw ce

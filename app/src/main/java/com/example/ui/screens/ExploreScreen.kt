@@ -160,6 +160,7 @@ fun ExploreScreen(
     onChangeHadithFontScale: (Float) -> Unit,
     initialTool: ExploreTool? = null,
     onClearInitialTool: () -> Unit = {},
+    onToolOpenChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -185,6 +186,7 @@ fun ExploreScreen(
     val todayKey = todayTimes?.dateKey ?: fallbackTodayKey
 
     LaunchedEffect(activeTool) {
+        onToolOpenChanged(activeTool != null)
         if (activeTool != null) {
             lastShownTool = activeTool
         }

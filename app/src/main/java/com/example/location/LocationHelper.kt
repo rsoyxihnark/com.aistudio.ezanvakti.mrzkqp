@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.example.domain.inferTimeZoneId
 import com.example.model.CityOption
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -38,13 +39,16 @@ class LocationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun fetchCurrentCity(languageCode: String = "tr"): Result<CityOption> {
+    suspend fun fetchCurrentCity(
+        languageCode: String = "tr",
+        forceFresh: Boolean = false
+    ): Result<CityOption> {
         if (!hasLocationPermission()) {
             return Result.failure(SecurityException("Location permission not granted"))
         }
 
-        val location = withTimeoutOrNull(10_000L) {
-            getCurrentOrLastLocation()
+        val location = withTimeoutOrNull(if (forceFresh) 12_000L else 10_000L) {
+            getCurrentOrLastLocation(forceFresh)
         } ?: return Result.failure(IllegalStateException("Unable to acquire GPS fix"))
 
         val resolved = reverseGeocode(location.latitude, location.longitude, languageCode)
@@ -52,31 +56,64 @@ class LocationHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun getCurrentOrLastLocation(): android.location.Location? =
-        suspendCancellableCoroutine { cont ->
-            val cts = CancellationTokenSource()
-            cont.invokeOnCancellation { cts.cancel() }
+    private suspend fun getCurrentOrLastLocation(forceFresh: Boolean): android.location.Location? {
+        if (forceFresh) {
+            val highAccuracy = requestSingleLocation(
+                priority = Priority.PRIORITY_HIGH_ACCURACY,
+                maxUpdateAgeMillis = 0L,
+                durationMillis = 7_000L
+            )
+            if (highAccuracy != null) return highAccuracy
 
-            fun resumeWithLastLocation() {
-                fusedClient.lastLocation
-                    .addOnSuccessListener { last ->
-                        if (cont.isActive) cont.resume(last)
-                    }
-                    .addOnFailureListener {
-                        if (cont.isActive) cont.resume(null)
-                    }
+            val balancedFresh = requestSingleLocation(
+                priority = Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                maxUpdateAgeMillis = 30_000L,
+                durationMillis = 4_000L
+            )
+            if (balancedFresh != null) return balancedFresh
+
+            return null
+        }
+
+        val balanced = requestSingleLocation(
+            priority = Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+            maxUpdateAgeMillis = 60_000L,
+            durationMillis = 8_000L
+        )
+        return balanced ?: getLastKnownLocation()
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun requestSingleLocation(
+        priority: Int,
+        maxUpdateAgeMillis: Long,
+        durationMillis: Long
+    ): android.location.Location? = suspendCancellableCoroutine { cont ->
+        val cts = CancellationTokenSource()
+        cont.invokeOnCancellation { cts.cancel() }
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(priority)
+            .setMaxUpdateAgeMillis(maxUpdateAgeMillis)
+            .setDurationMillis(durationMillis)
+            .build()
+        fusedClient.getCurrentLocation(request, cts.token)
+            .addOnSuccessListener { current ->
+                if (cont.isActive) cont.resume(current)
             }
+            .addOnFailureListener {
+                if (cont.isActive) cont.resume(null)
+            }
+    }
 
-            fusedClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token)
-                .addOnSuccessListener { current ->
-                    if (current != null) {
-                        if (cont.isActive) cont.resume(current)
-                    } else if (cont.isActive) {
-                        resumeWithLastLocation()
-                    }
+    @SuppressLint("MissingPermission")
+    private suspend fun getLastKnownLocation(): android.location.Location? =
+        suspendCancellableCoroutine { cont ->
+            fusedClient.lastLocation
+                .addOnSuccessListener { last ->
+                    if (cont.isActive) cont.resume(last)
                 }
                 .addOnFailureListener {
-                    if (cont.isActive) resumeWithLastLocation()
+                    if (cont.isActive) cont.resume(null)
                 }
         }
 

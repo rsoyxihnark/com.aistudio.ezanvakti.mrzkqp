@@ -135,8 +135,47 @@ data class AppStrings(
     val totalRecordedSadaqahLabel: String,
     val emptySadaqahMessage: String,
     val shareGreetingLabel: String,
-    val pinLabel: String
+    val pinLabel: String,
+    val hourlyAnnouncementTitle: String,
+    val hourlyAnnouncementSubtitle: String,
+    val hourlyAnnouncementTestButton: String,
+    val hourlyAnnouncementTestFeedback: String,
+    val clockModeSectionTitle: String,
+    val clockModeTitle: String,
+    val clockModeSubtitle: String,
+    val clockModePreviewButton: String,
+    val clockModeDisplayLabel: String,
+    val clockModeOptionNormal: String,
+    val clockModeOptionNextPrayer: String,
+    val clockModeThemeLabel: String,
+    val clockThemeForest: String,
+    val clockThemeAmoled: String,
+    val clockThemeDesert: String,
+    val clockThemeEmerald: String,
+    val clockModeSizeLabel: String,
+    val clockSizeSmall: String,
+    val clockSizeMedium: String,
+    val clockSizeLarge: String,
+    val multiSelectHint: String
 ) {
+    fun endingPrayerShort(nextPrayer: PrayerName): String? = when (language) {
+        AppLanguage.TR -> when (nextPrayer) {
+            PrayerName.GUNES -> "Sabah sonu"
+            PrayerName.IKINDI -> "Öğle sonu"
+            PrayerName.AKSAM -> "İkindi sonu"
+            PrayerName.YATSI -> "Akşam sonu"
+            PrayerName.IMSAK -> "Yatsı sonu"
+            PrayerName.OGLE -> null
+        }
+        AppLanguage.EN -> when (nextPrayer) {
+            PrayerName.GUNES -> "Fajr ending"
+            PrayerName.IKINDI -> "Dhuhr ending"
+            PrayerName.AKSAM -> "Asr ending"
+            PrayerName.YATSI -> "Maghrib ending"
+            PrayerName.IMSAK -> "Isha ending"
+            PrayerName.OGLE -> null
+        }
+    }
     fun prayerName(prayer: PrayerName): String = when (language) {
         AppLanguage.TR -> when (prayer) {
             PrayerName.IMSAK -> "İmsak"
@@ -434,7 +473,28 @@ val TurkishStrings = AppStrings(
     totalRecordedSadaqahLabel = "Toplam Sadaka Kaydı",
     emptySadaqahMessage = "Henüz kayıtlı bir sadaka yok. Yukarıdaki alanlardan ilk kaydınızı ekleyebilirsiniz.",
     shareGreetingLabel = "Tebrik Mesajını Paylaş",
-    pinLabel = "Ekle"
+    pinLabel = "Ekle",
+    hourlyAnnouncementTitle = "Saat Başı Sesli Saat",
+    hourlyAnnouncementSubtitle = "09:00–00:00 arası her saat başında saati Türkçe sesli okur.",
+    hourlyAnnouncementTestButton = "Şimdi Dinle",
+    hourlyAnnouncementTestFeedback = "Şu anki saat seslendiriliyor.",
+    clockModeSectionTitle = "Saat Modu",
+    clockModeTitle = "Yatay Flip Clock (AOD)",
+    clockModeSubtitle = "Ana ekrandayken telefon yan yatırıldığında ekranı açık tutup Flip Clock gösterir.",
+    clockModePreviewButton = "Önizle",
+    clockModeDisplayLabel = "Saat Görünümü",
+    clockModeOptionNormal = "Normal Saat",
+    clockModeOptionNextPrayer = "Sıradaki Vakit",
+    clockModeThemeLabel = "Arka Plan Teması",
+    clockThemeForest = "Mistik Orman",
+    clockThemeAmoled = "AMOLED Siyah",
+    clockThemeDesert = "Çöl Akşamı",
+    clockThemeEmerald = "Zümrüt Gece",
+    clockModeSizeLabel = "Saat Boyutu",
+    clockSizeSmall = "Küçük",
+    clockSizeMedium = "Orta",
+    clockSizeLarge = "Büyük",
+    multiSelectHint = "Birden fazla seçenek işaretleyebilirsiniz"
 )
 
 val EnglishStrings = AppStrings(
@@ -562,7 +622,28 @@ val EnglishStrings = AppStrings(
     totalRecordedSadaqahLabel = "Total Recorded Sadaqah",
     emptySadaqahMessage = "No sadaqah entries yet. Record your first charity entry above.",
     shareGreetingLabel = "Share Greeting",
-    pinLabel = "Pin"
+    pinLabel = "Pin",
+    hourlyAnnouncementTitle = "Hourly Spoken Time",
+    hourlyAnnouncementSubtitle = "Reads the time out loud in English every hour from 9:00 AM to midnight.",
+    hourlyAnnouncementTestButton = "Test Voice",
+    hourlyAnnouncementTestFeedback = "Speaking the current time.",
+    clockModeSectionTitle = "Clock Mode",
+    clockModeTitle = "Landscape Flip Clock (AOD)",
+    clockModeSubtitle = "Shows a Flip Clock and keeps the screen awake when rotated sideways on the Today screen.",
+    clockModePreviewButton = "Preview",
+    clockModeDisplayLabel = "Clock Display",
+    clockModeOptionNormal = "Normal Clock",
+    clockModeOptionNextPrayer = "Next Prayer",
+    clockModeThemeLabel = "Background Theme",
+    clockThemeForest = "Mystic Forest",
+    clockThemeAmoled = "AMOLED Black",
+    clockThemeDesert = "Desert Dusk",
+    clockThemeEmerald = "Emerald Night",
+    clockModeSizeLabel = "Clock Size",
+    clockSizeSmall = "Small",
+    clockSizeMedium = "Medium",
+    clockSizeLarge = "Large",
+    multiSelectHint = "You can select multiple reminders"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

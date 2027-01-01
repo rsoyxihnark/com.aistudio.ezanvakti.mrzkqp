@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -149,18 +148,13 @@ internal fun QiblaCompassPane(
             var hasGravity = false
             var hasMag = false
 
+            val displayManager = context.getSystemService(DisplayManager::class.java)
+
             fun queryDisplayRotation(): Int {
-                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    runCatching { context.display.rotation }.getOrDefault(Surface.ROTATION_0)
-                } else {
-                    @Suppress("DEPRECATION")
-                    (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
-                        ?.defaultDisplay?.rotation ?: Surface.ROTATION_0
-                }
+                return displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
             }
 
             var cachedRotation = queryDisplayRotation()
-            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
             val displayListener = object : DisplayManager.DisplayListener {
                 override fun onDisplayAdded(displayId: Int) = Unit
                 override fun onDisplayRemoved(displayId: Int) = Unit
@@ -172,12 +166,25 @@ internal fun QiblaCompassPane(
             }
             displayManager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
 
-            var internalSmoothed = rawAzimuth
-            var internalContinuous = continuousAzimuth
+            var internalSmoothed = 0f
+            var internalContinuous = 0f
+            var needsSnap = true
+            var isUprightMode = false
             var lastRotAcc = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
             var lastMagAcc = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
             var lastEstimatedLow = false
             var currentInterference = false
+
+            fun resetTrackingState() {
+                needsSnap = true
+                hasGravity = false
+                hasMag = false
+                isUprightMode = false
+                wasAligned = false
+                currentInterference = false
+                lastEstimatedLow = false
+                magneticInterference = false
+            }
 
             fun refreshSensorAccuracy() {
                 val baseAcc = if (activeRotationSensor != null && magnetometer != null) {
@@ -220,13 +227,19 @@ internal fun QiblaCompassPane(
                     else -> rMat
                 }
 
-                val targetDeg = extractTrueAzimuthDegrees(activeMat, magneticDeclination)
+                val (targetDeg, nextUpright) = extractTrueAzimuthWithMode(
+                    rMat = activeMat,
+                    magneticDeclinationDeg = magneticDeclination,
+                    currentlyUpright = isUprightMode
+                )
+                isUprightMode = nextUpright
                 if (!targetDeg.isFinite()) return
-                if (!hasInitializedAzimuth) {
+                if (needsSnap || !hasInitializedAzimuth) {
                     internalSmoothed = targetDeg
                     internalContinuous = targetDeg
                     rawAzimuth = targetDeg
                     continuousAzimuth = targetDeg
+                    needsSnap = false
                     hasInitializedAzimuth = true
                 } else {
                     val (nextSmoothed, nextContinuous) = smoothCompassStep(
@@ -370,15 +383,12 @@ internal fun QiblaCompassPane(
             val lifecycleObserver = LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
+                        resetTrackingState()
                         cachedRotation = queryDisplayRotation()
                         registerSensors()
                     }
                     Lifecycle.Event.ON_PAUSE -> {
-                        hasGravity = false
-                        hasMag = false
-                        currentInterference = false
-                        lastEstimatedLow = false
-                        magneticInterference = false
+                        resetTrackingState()
                         unregisterSensors()
                     }
                     else -> Unit
@@ -389,6 +399,7 @@ internal fun QiblaCompassPane(
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
                 displayManager?.unregisterDisplayListener(displayListener)
+                resetTrackingState()
                 unregisterSensors()
             }
         }
@@ -916,12 +927,25 @@ private fun MetricTile(
     }
 }
 
-internal fun extractTrueAzimuthDegrees(rMat: FloatArray, magneticDeclinationDeg: Float): Float {
+internal fun extractTrueAzimuthWithMode(
+    rMat: FloatArray,
+    magneticDeclinationDeg: Float,
+    currentlyUpright: Boolean
+): Pair<Float, Boolean> {
     val yLen = hypot(rMat[1], rMat[4])
     val zLen = hypot(rMat[2], rMat[5])
+    if (maxOf(yLen, zLen) < 0.15f) {
+        return Float.NaN to currentlyUpright
+    }
+    val zUp = rMat[8]
+    val nextUpright = if (currentlyUpright) {
+        !(zUp > 0.34f && yLen > 0.25f)
+    } else {
+        (zUp < 0.22f && zLen > yLen) || (yLen < 0.18f && zLen >= 0.18f)
+    }
     val east: Float
     val north: Float
-    if (zLen > yLen) {
+    if (nextUpright) {
         east = -rMat[2]
         north = -rMat[5]
     } else {
@@ -929,7 +953,16 @@ internal fun extractTrueAzimuthDegrees(rMat: FloatArray, magneticDeclinationDeg:
         north = rMat[4]
     }
     val magneticDeg = Math.toDegrees(atan2(east.toDouble(), north.toDouble())).toFloat()
-    return ((magneticDeg + magneticDeclinationDeg) % 360f + 360f) % 360f
+    val trueDeg = ((magneticDeg + magneticDeclinationDeg) % 360f + 360f) % 360f
+    return trueDeg to nextUpright
+}
+
+internal fun extractTrueAzimuthDegrees(rMat: FloatArray, magneticDeclinationDeg: Float): Float {
+    return extractTrueAzimuthWithMode(
+        rMat = rMat,
+        magneticDeclinationDeg = magneticDeclinationDeg,
+        currentlyUpright = false
+    ).first
 }
 
 internal fun smoothCompassStep(

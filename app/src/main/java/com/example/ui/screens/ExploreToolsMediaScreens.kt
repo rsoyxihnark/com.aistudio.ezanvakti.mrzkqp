@@ -446,7 +446,7 @@ private fun WidgetVisualMockPreview(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(cityLabel, style = MaterialTheme.typography.labelSmall, color = WidgetPreviewTextCityAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("$nextName · $nextTimeText", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = Color.White, maxLines = 1)
+                            Text(nextName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(remainingText, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = WidgetCurrentPrayerOrange, maxLines = 1)
                         }
                     }

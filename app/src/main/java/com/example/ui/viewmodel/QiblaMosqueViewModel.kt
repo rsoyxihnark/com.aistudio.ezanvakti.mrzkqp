@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,12 +40,13 @@ class QiblaMosqueViewModel(application: Application) : AndroidViewModel(applicat
     private val app = application as VakitApplication
     private val settingsStore = app.container.settingsDataStore
     private val mosqueRepo = app.container.mosqueRepository
+    private val locationHelper = app.container.locationHelper
 
     private val searchRadiusMeters = MutableStateFlow(3500)
     private val mosquesState = MutableStateFlow<MosquesUiState>(MosquesUiState.Loading)
     private val hasRequestedMosques = MutableStateFlow(false)
-    private val refreshNonce = MutableStateFlow(0)
     private var fetchJob: Job? = null
+    private var activeRequestKey: String? = null
 
     val uiState: StateFlow<QiblaMosqueState> = combine(
         settingsStore.preferencesFlow.map { it.selectedCity }.distinctUntilChanged(),
@@ -66,13 +68,14 @@ class QiblaMosqueViewModel(application: Application) : AndroidViewModel(applicat
     private data class MosqueRequest(
         val city: CityOption,
         val languageCode: String,
-        val radiusMeters: Int,
-        val nonce: Int
+        val radiusMeters: Int
     )
+
+    private fun requestKey(lat: Double, lon: Double, radiusMeters: Int, languageCode: String): String =
+        "${String.format(java.util.Locale.US, "%.4f_%.4f", lat, lon)}_${radiusMeters}_$languageCode"
 
     init {
         viewModelScope.launch {
-            var lastHandledNonce = 0
             combine(
                 settingsStore.preferencesFlow.distinctUntilChanged { a, b ->
                     a.selectedCity.latitude == b.selectedCity.latitude &&
@@ -80,19 +83,24 @@ class QiblaMosqueViewModel(application: Application) : AndroidViewModel(applicat
                         a.language == b.language
                 },
                 searchRadiusMeters,
-                hasRequestedMosques,
-                refreshNonce
-            ) { prefs, radius, requested, nonce ->
-                if (requested) MosqueRequest(prefs.selectedCity, prefs.language.code, radius, nonce) else null
+                hasRequestedMosques
+            ) { prefs, radius, requested ->
+                if (requested) MosqueRequest(prefs.selectedCity, prefs.language.code, radius) else null
             }.collect { request ->
                 if (request != null) {
-                    val forceRefresh = request.nonce > lastHandledNonce
-                    lastHandledNonce = request.nonce
+                    val key = requestKey(
+                        request.city.latitude,
+                        request.city.longitude,
+                        request.radiusMeters,
+                        request.languageCode
+                    )
+                    if (key == activeRequestKey) return@collect
+                    activeRequestKey = key
                     triggerLoadNearbyMosques(
                         lat = request.city.latitude,
                         lon = request.city.longitude,
                         radiusMeters = request.radiusMeters,
-                        forceRefresh = forceRefresh,
+                        forceRefresh = false,
                         languageCode = request.languageCode
                     )
                 }
@@ -111,7 +119,36 @@ class QiblaMosqueViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshMosques() {
         hasRequestedMosques.value = true
-        refreshNonce.value += 1
+        val radius = searchRadiusMeters.value
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            mosquesState.value = MosquesUiState.Loading
+            val prefs = settingsStore.preferencesFlow.first()
+            val languageCode = prefs.language.code
+            val targetCity = if (locationHelper.hasLocationPermission()) {
+                locationHelper.fetchCurrentCity(languageCode = languageCode, forceFresh = true)
+                    .getOrNull()
+                    ?.also { freshCity ->
+                        activeRequestKey = requestKey(
+                            freshCity.latitude,
+                            freshCity.longitude,
+                            radius,
+                            languageCode
+                        )
+                        settingsStore.updateLocation(freshCity, isGps = true)
+                    } ?: prefs.selectedCity
+            } else {
+                prefs.selectedCity
+            }
+            activeRequestKey = requestKey(targetCity.latitude, targetCity.longitude, radius, languageCode)
+            loadNearbyMosques(
+                lat = targetCity.latitude,
+                lon = targetCity.longitude,
+                radiusMeters = radius,
+                forceRefresh = true,
+                languageCode = languageCode
+            )
+        }
     }
 
     private fun triggerLoadNearbyMosques(
@@ -123,21 +160,31 @@ class QiblaMosqueViewModel(application: Application) : AndroidViewModel(applicat
     ) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            if (!forceRefresh) {
-                val cached = mosqueRepo.getCachedMosques(lat, lon, radiusMeters, languageCode)
-                if (cached != null) {
-                    mosquesState.value = MosquesUiState.Success(cached)
-                    return@launch
-                }
-            }
-            mosquesState.value = MosquesUiState.Loading
-            mosqueRepo.fetchNearbyMosques(lat, lon, radiusMeters, forceRefresh = forceRefresh, languageCode = languageCode)
-                .onSuccess { list ->
-                    mosquesState.value = MosquesUiState.Success(list)
-                }
-                .onFailure {
-                    mosquesState.value = MosquesUiState.Error
-                }
+            loadNearbyMosques(lat, lon, radiusMeters, forceRefresh, languageCode)
         }
+    }
+
+    private suspend fun loadNearbyMosques(
+        lat: Double,
+        lon: Double,
+        radiusMeters: Int,
+        forceRefresh: Boolean,
+        languageCode: String
+    ) {
+        if (!forceRefresh) {
+            val cached = mosqueRepo.getCachedMosques(lat, lon, radiusMeters, languageCode)
+            if (cached != null) {
+                mosquesState.value = MosquesUiState.Success(cached)
+                return
+            }
+        }
+        mosquesState.value = MosquesUiState.Loading
+        mosqueRepo.fetchNearbyMosques(lat, lon, radiusMeters, forceRefresh = forceRefresh, languageCode = languageCode)
+            .onSuccess { list ->
+                mosquesState.value = MosquesUiState.Success(list)
+            }
+            .onFailure {
+                mosquesState.value = MosquesUiState.Error
+            }
     }
 }

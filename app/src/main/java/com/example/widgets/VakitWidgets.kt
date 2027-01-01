@@ -46,6 +46,7 @@ private const val COLOR_ROW_NAME = 0xFFDCECE5.toInt()
 private const val COLOR_ROW_TIME = 0xFFFFFFFF.toInt()
 private const val WIDGET_PREVIEW_PREFS = "vakit_widget_previews"
 private const val KEY_LAST_PREVIEW_VERSION = "last_preview_version"
+private const val PREVIEW_LAYOUT_REVISION = 2
 
 class VakitCompactWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -210,7 +211,8 @@ object VakitWidgetUpdater {
     suspend fun publishWidgetPreviewsIfSupported(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val prefsStore = context.getSharedPreferences(WIDGET_PREVIEW_PREFS, Context.MODE_PRIVATE)
-        if (prefsStore.getInt(KEY_LAST_PREVIEW_VERSION, -1) == BuildConfig.VERSION_CODE) return
+        val previewVersion = BuildConfig.VERSION_CODE * 100 + PREVIEW_LAYOUT_REVISION
+        if (prefsStore.getInt(KEY_LAST_PREVIEW_VERSION, -1) == previewVersion) return
         val manager = AppWidgetManager.getInstance(context) ?: return
         val payload = runCatching { loadWidgetPayload(context) }.getOrNull()
         val strings = stringsFor(payload?.prefs?.language ?: AppLanguage.TR)
@@ -239,7 +241,7 @@ object VakitWidgetUpdater {
             )
         }.getOrDefault(false)
         if (ok2x1 && ok2x2 && ok4x2) {
-            prefsStore.edit().putInt(KEY_LAST_PREVIEW_VERSION, BuildConfig.VERSION_CODE).apply()
+            prefsStore.edit().putInt(KEY_LAST_PREVIEW_VERSION, previewVersion).apply()
         }
     }
 
@@ -373,7 +375,7 @@ object VakitWidgetUpdater {
                 }
                 setTextViewText(R.id.widget_preview_4x2_date, dateLabel)
                 setTextViewText(R.id.widget_preview_4x2_city, city)
-                setTextViewText(R.id.widget_preview_4x2_next_label, "$nextLabel · $nextTime")
+                setTextViewText(R.id.widget_preview_4x2_next_label, nextLabel)
                 setTextViewText(R.id.widget_preview_4x2_countdown, remainingText)
 
                 val nameIds = intArrayOf(
@@ -522,17 +524,19 @@ object VakitWidgetUpdater {
                         "${today.dayOfMonth} ${strings.gregorianMonthName(today.month)} ${strings.weekdayFull(today.weekdayIndex)}"
                     )
                     setTextViewText(R.id.widget_4x2_city, prefs.selectedCity.name)
-                    setTextViewText(R.id.widget_4x2_next_label, "$nextDativeTitle · ${nextInfo.nextTimeText}")
+                    setTextViewText(R.id.widget_4x2_next_label, nextDativeTitle)
                     bindCountdown(R.id.widget_4x2_countdown)
 
                     val isNarrow = minWidthDp in 1..195
                     val isWide = minWidthDp >= 275
                     val dateSp = when { isNarrow -> 11.5f; isWide -> 13.5f; else -> 12.5f }
-                    val nextSp = when { isNarrow -> 10.5f; isWide -> 13f; else -> 12f }
-                    val countdownSp = when { isNarrow -> 15.5f; isWide -> 22f; else -> 19f }
+                    val citySp = when { isNarrow -> 10.5f; isWide -> 12f; else -> 11f }
+                    val nextSp = when { isNarrow -> 12f; isWide -> 14f; else -> 13f }
+                    val countdownSp = when { isNarrow -> 16.5f; isWide -> 22f; else -> 20f }
                     val rowSp = when { isNarrow -> 11f; isWide -> 13f; else -> 12f }
 
                     setTextViewTextSize(R.id.widget_4x2_date, TypedValue.COMPLEX_UNIT_SP, dateSp)
+                    setTextViewTextSize(R.id.widget_4x2_city, TypedValue.COMPLEX_UNIT_SP, citySp)
                     setTextViewTextSize(R.id.widget_4x2_next_label, TypedValue.COMPLEX_UNIT_SP, nextSp)
                     setTextViewTextSize(R.id.widget_4x2_countdown, TypedValue.COMPLEX_UNIT_SP, countdownSp)
 

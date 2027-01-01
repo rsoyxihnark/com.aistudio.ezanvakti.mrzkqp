@@ -120,8 +120,29 @@ enum class NotificationSoundMode {
 data class PrayerAlertConfig(
     val prayer: PrayerName,
     val enabled: Boolean,
+    val leadMinutesSet: Set<Int> = setOf(0)
+) {
     val leadMinutes: Int
-)
+        get() = leadMinutesSet.minOrNull() ?: 0
+}
+
+enum class FlipClockDisplayMode {
+    NORMAL_CLOCK,
+    NEXT_PRAYER
+}
+
+enum class FlipClockTheme {
+    MYSTIC_FOREST,
+    AMOLED_BLACK,
+    DESERT_DUSK,
+    EMERALD_MOSQUE
+}
+
+enum class FlipClockSize {
+    SMALL,
+    MEDIUM,
+    LARGE
+}
 
 data class NearbyMosque(
     val id: Long,
