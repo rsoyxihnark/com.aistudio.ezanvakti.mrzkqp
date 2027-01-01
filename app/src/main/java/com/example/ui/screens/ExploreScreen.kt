@@ -141,6 +141,7 @@ private data class ExploreTileSpec(
 @Composable
 fun ExploreScreen(
     todayTimes: DailyPrayerTimes?,
+    fridayKey: String? = null,
     timeZoneId: String? = null,
     tracker: WorshipTrackerState,
     onOpenSettings: () -> Unit,
@@ -192,11 +193,21 @@ fun ExploreScreen(
         }
     }
 
-    LaunchedEffect(initialTool) {
+    LaunchedEffect(initialTool, fridayKey, todayTimes) {
         if (initialTool != null) {
-            activeTool = initialTool
-            lastShownTool = initialTool
+            if (initialTool == ExploreTool.FRIDAY_MODE && todayTimes != null && fridayKey == null) {
+                activeTool = null
+            } else {
+                activeTool = initialTool
+                lastShownTool = initialTool
+            }
             onClearInitialTool()
+        }
+    }
+
+    LaunchedEffect(activeTool, fridayKey, todayTimes) {
+        if (activeTool == ExploreTool.FRIDAY_MODE && todayTimes != null && fridayKey == null) {
+            activeTool = null
         }
     }
 
@@ -204,22 +215,31 @@ fun ExploreScreen(
 
     val todayLoggedCount = tracker.completedPrayersByDate[todayKey]?.size ?: 0
     val totalKazaCount = tracker.kazaCounts.values.sum()
-    val fridayCompletedCount = if (tracker.fridayDateKey == todayKey) tracker.fridayChecklistIds.size else 0
+    val isFridayActive = fridayKey != null
+    val fridayCompletedCount = if (fridayKey != null && tracker.fridayDateKey == fridayKey) {
+        tracker.fridayChecklistIds.size
+    } else {
+        0
+    }
 
-    val specialDaysTiles = remember(fridayCompletedCount) {
-        listOf(
-            ExploreTileSpec(
-                ExploreTool.FRIDAY_MODE,
-                "Cuma Modu",
-                "Friday Mode",
-                Icons.Rounded.Mosque,
-                TileEmerald,
-                badge = if (fridayCompletedCount > 0) "$fridayCompletedCount/5" else null
-            ),
-            ExploreTileSpec(ExploreTool.RAMADAN_MODE, "Ramazan Modu", "Ramadan Mode", Icons.Rounded.Bedtime, TileViolet),
-            ExploreTileSpec(ExploreTool.RELIGIOUS_DAYS, "Dini Günler", "Holy Days", Icons.Rounded.Event, TileCrimson),
-            ExploreTileSpec(null, "Hicri Takvim", "Hijri Schedule", Icons.Rounded.CalendarMonth, TileTealDeep, onAction = onOpenImsakiye)
-        )
+    val specialDaysTiles = remember(isFridayActive, fridayCompletedCount) {
+        buildList {
+            if (isFridayActive) {
+                add(
+                    ExploreTileSpec(
+                        ExploreTool.FRIDAY_MODE,
+                        "Cuma Modu",
+                        "Friday Mode",
+                        Icons.Rounded.Mosque,
+                        TileEmerald,
+                        badge = if (fridayCompletedCount > 0) "$fridayCompletedCount/5" else null
+                    )
+                )
+            }
+            add(ExploreTileSpec(ExploreTool.RAMADAN_MODE, "Ramazan Modu", "Ramadan Mode", Icons.Rounded.Bedtime, TileViolet))
+            add(ExploreTileSpec(ExploreTool.RELIGIOUS_DAYS, "Dini Günler", "Holy Days", Icons.Rounded.Event, TileCrimson))
+            add(ExploreTileSpec(null, "Hicri Takvim", "Hijri Schedule", Icons.Rounded.CalendarMonth, TileTealDeep, onAction = onOpenImsakiye))
+        }
     }
 
     val prayerTiles = remember(todayLoggedCount, totalKazaCount) {
@@ -507,7 +527,7 @@ fun ExploreScreen(
                     when (currentTool) {
                         ExploreTool.FRIDAY_MODE -> FridayModeView(
                             tracker = tracker,
-                            todayKey = todayKey,
+                            fridayKey = fridayKey,
                             onToggleTask = onToggleFridayTask,
                             onOpenSalavatZikir = {
                                 activeTool = null

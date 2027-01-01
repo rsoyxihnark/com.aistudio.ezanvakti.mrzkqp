@@ -110,7 +110,7 @@ internal fun HeroCountdownCard(
 
     val gregorianDateText = "${times.dayOfMonth} ${strings.gregorianMonthName(times.month)} ${times.year} · ${strings.weekdayFull(times.weekdayIndex)}"
     val hijriDateText = "${times.hijriDay} ${strings.hijriMonthName(times.hijriMonth)} ${times.hijriYear}"
-    val isFriday = times.weekdayIndex == 5
+    val isFriday = countdown.isIslamicFriday
 
     Card(
         shape = RoundedCornerShape(28.dp),

@@ -72,8 +72,7 @@ fun TodayScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            val isThursday = countdown.todayTimes.weekdayIndex == 4
-            val isFriday = countdown.todayTimes.weekdayIndex == 5
+            val isIslamicFriday = countdown.isIslamicFriday
             val methodSummary = if (prefs.selectedCity.region.isNotBlank() && prefs.selectedCity.region != prefs.selectedCity.name) {
                 "${prefs.selectedCity.region} · ${strings.sourceLabel(countdown.todayTimes.source, prefs.calculationMethod)}"
             } else {
@@ -97,10 +96,9 @@ fun TodayScreen(
                             onOpenQibla = onOpenQibla,
                             onOpenSettings = onOpenSettings
                         )
-                        if (isThursday || isFriday) {
+                        if (isIslamicFriday) {
                             Spacer(modifier = Modifier.height(12.dp))
                             FridayBannerCard(
-                                isFridayToday = isFriday,
                                 isTr = prefs.language == AppLanguage.TR,
                                 onClick = onOpenFridayMode
                             )
@@ -130,10 +128,9 @@ fun TodayScreen(
                     onOpenQibla = onOpenQibla,
                     onOpenSettings = onOpenSettings
                 )
-                if (isThursday || isFriday) {
+                if (isIslamicFriday) {
                     Spacer(modifier = Modifier.height(12.dp))
                     FridayBannerCard(
-                        isFridayToday = isFriday,
                         isTr = prefs.language == AppLanguage.TR,
                         onClick = onOpenFridayMode
                     )
@@ -158,7 +155,6 @@ fun TodayScreen(
 
 @Composable
 private fun FridayBannerCard(
-    isFridayToday: Boolean,
     isTr: Boolean,
     onClick: () -> Unit
 ) {
@@ -203,11 +199,7 @@ private fun FridayBannerCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFridayToday) {
-                            if (isTr) "Hayırlı Cumalar" else "Blessed Jumu'ah"
-                        } else {
-                            if (isTr) "Yarın Cuma" else "Tomorrow is Jumu'ah"
-                        },
+                        text = if (isTr) "Hayırlı Cumalar" else "Blessed Jumu'ah",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White

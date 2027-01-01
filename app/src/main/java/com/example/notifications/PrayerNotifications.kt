@@ -264,7 +264,7 @@ class PrayerAlarmScheduler(private val context: Context) {
             nowMillis = nowMillis,
             minLeadBufferMillis = 5_000L
         )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
 
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             if (next != null) {

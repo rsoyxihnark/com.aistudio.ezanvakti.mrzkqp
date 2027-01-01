@@ -44,7 +44,8 @@ data class UserPreferences(
     val clockModeEnabled: Boolean = false,
     val clockModeDisplay: FlipClockDisplayMode = FlipClockDisplayMode.NORMAL_CLOCK,
     val clockModeTheme: FlipClockTheme = FlipClockTheme.MYSTIC_FOREST,
-    val clockModeSize: FlipClockSize = FlipClockSize.MEDIUM
+    val clockModeSize: FlipClockSize = FlipClockSize.MEDIUM,
+    val githubUpdateRepo: String = ""
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -68,6 +69,7 @@ class SettingsDataStore(private val context: Context) {
         val CLOCK_MODE_DISPLAY = stringPreferencesKey("clock_mode_display")
         val CLOCK_MODE_THEME = stringPreferencesKey("clock_mode_theme")
         val CLOCK_MODE_SIZE = stringPreferencesKey("clock_mode_size")
+        val GITHUB_UPDATE_REPO = stringPreferencesKey("github_update_repo")
         val YATSI_15_DEFAULT_APPLIED = booleanPreferencesKey("yatsi_15_default_applied_v1")
 
         fun prayerEnabled(prayer: PrayerName) = booleanPreferencesKey("alert_enabled_${prayer.name}")
@@ -153,7 +155,8 @@ class SettingsDataStore(private val context: Context) {
             } ?: FlipClockTheme.MYSTIC_FOREST,
             clockModeSize = prefs[Keys.CLOCK_MODE_SIZE]?.let { name ->
                 FlipClockSize.entries.firstOrNull { it.name == name }
-            } ?: FlipClockSize.MEDIUM
+            } ?: FlipClockSize.MEDIUM,
+            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO] ?: ""
         )
     }
 
@@ -268,6 +271,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateClockModeSize(size: FlipClockSize) {
         context.dataStore.edit { prefs ->
             prefs[Keys.CLOCK_MODE_SIZE] = size.name
+        }
+    }
+
+    suspend fun updateGithubUpdateRepo(repo: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GITHUB_UPDATE_REPO] = repo.trim()
         }
     }
 }

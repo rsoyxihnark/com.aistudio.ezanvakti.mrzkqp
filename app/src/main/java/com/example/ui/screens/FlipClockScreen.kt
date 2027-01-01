@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -328,7 +329,12 @@ fun FlipClockScreen(
             }
         }
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val initial = context.registerReceiver(receiver, filter)
+        val initial = ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         if (initial != null) {
             battery = parseBatteryIntent(initial)
         }

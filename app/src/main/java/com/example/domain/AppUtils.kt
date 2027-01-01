@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
+import com.example.model.PrayerName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,6 +51,31 @@ internal fun cityLocalTime(
     timeZoneId: String?,
     nowMillis: Long = System.currentTimeMillis()
 ): LocalTime = Instant.ofEpochMilli(nowMillis).atZone(resolveCityZoneId(timeZoneId)).toLocalTime()
+
+internal fun isAfterMaghribToday(
+    currentPrayer: PrayerName,
+    isAfterYatsiToday: Boolean
+): Boolean = currentPrayer == PrayerName.AKSAM ||
+    (currentPrayer == PrayerName.YATSI && isAfterYatsiToday)
+
+internal fun isIslamicFridayActive(
+    weekdayIndex: Int,
+    isAfterMaghribToday: Boolean
+): Boolean = (weekdayIndex == 4 && isAfterMaghribToday) ||
+    (weekdayIndex == 5 && !isAfterMaghribToday)
+
+internal fun islamicFridayChecklistKey(
+    dateKey: String,
+    weekdayIndex: Int,
+    isAfterMaghribToday: Boolean
+): String? {
+    if (!isIslamicFridayActive(weekdayIndex, isAfterMaghribToday)) return null
+    return if (weekdayIndex == 4) {
+        runCatching { LocalDate.parse(dateKey).plusDays(1).toString() }.getOrDefault(dateKey)
+    } else {
+        dateKey
+    }
+}
 
 internal fun inferTimeZoneId(
     latitude: Double,

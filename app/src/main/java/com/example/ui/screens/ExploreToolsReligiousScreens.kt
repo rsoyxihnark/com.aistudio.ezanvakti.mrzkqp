@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -244,7 +245,7 @@ fun ReligiousDaysView(
 @Composable
 fun FridayModeView(
     tracker: WorshipTrackerState,
-    todayKey: String,
+    fridayKey: String?,
     onToggleTask: (String, String) -> Unit,
     onOpenSalavatZikir: () -> Unit,
     modifier: Modifier = Modifier
@@ -252,7 +253,43 @@ fun FridayModeView(
     val strings = LocalAppStrings.current
     val haptics = LocalHapticFeedback.current
     val isTr = strings.language == AppLanguage.TR
-    val completed = if (tracker.fridayDateKey == todayKey) tracker.fridayChecklistIds else emptySet()
+    if (fridayKey == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = if (isTr) "Cuma vakti şu an aktif değil" else "Jumu'ah time is not active",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isTr) {
+                            "Cuma duyurusu ve sünnet listesi perşembe akşam ezanından cuma akşam ezanına kadar açıktır."
+                        } else {
+                            "The Jumu'ah greeting and checklist are active from Thursday Maghrib until Friday Maghrib."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        return
+    }
+    val completed = if (tracker.fridayDateKey == fridayKey) tracker.fridayChecklistIds else emptySet()
 
     val sunnahTasks = remember(isTr) {
         listOf(
@@ -351,7 +388,7 @@ fun FridayModeView(
             Surface(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleTask(todayKey, id)
+                    onToggleTask(fridayKey, id)
                 },
                 shape = RoundedCornerShape(16.dp),
                 color = rowBg,

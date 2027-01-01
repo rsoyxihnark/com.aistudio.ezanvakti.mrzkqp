@@ -76,7 +76,20 @@ data class CountdownState(
     val qiblaBearingDegrees: Double,
     val dailyDua: DuaItem,
     val nextAlert: NextAlertSummary?
-)
+) {
+    val isAfterMaghribToday: Boolean
+        get() = com.example.domain.isAfterMaghribToday(currentPrayer, isAfterYatsiToday)
+
+    val isIslamicFriday: Boolean
+        get() = com.example.domain.isIslamicFridayActive(todayTimes.weekdayIndex, isAfterMaghribToday)
+
+    val fridayChecklistKey: String?
+        get() = com.example.domain.islamicFridayChecklistKey(
+            dateKey = todayTimes.dateKey,
+            weekdayIndex = todayTimes.weekdayIndex,
+            isAfterMaghribToday = isAfterMaghribToday
+        )
+}
 
 data class GpsUiState(
     val isLocating: Boolean = false,
@@ -461,6 +474,12 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setClockModeSize(size: FlipClockSize) {
         viewModelScope.launch {
             settingsStore.updateClockModeSize(size)
+        }
+    }
+
+    fun setGithubUpdateRepo(repo: String) {
+        viewModelScope.launch {
+            settingsStore.updateGithubUpdateRepo(repo)
         }
     }
 

@@ -156,7 +156,24 @@ data class AppStrings(
     val clockSizeSmall: String,
     val clockSizeMedium: String,
     val clockSizeLarge: String,
-    val multiSelectHint: String
+    val multiSelectHint: String,
+    val updatesSectionTitle: String,
+    val updatesSubtitle: String,
+    val updatesGithubRepoLabel: String,
+    val updatesGithubRepoPlaceholder: String,
+    val updatesCheckButton: String,
+    val updatesChecking: String,
+    val updatesUpToDate: String,
+    val updatesNoRepoConfigured: String,
+    val updatesCheckFailed: String,
+    val updatesDialogTitle: String,
+    val updatesDialogDownload: String,
+    val updatesDialogOpenRelease: String,
+    val updatesDialogLater: String,
+    val updatesPlayDownloaded: String,
+    val updatesPlayRestart: String,
+    val updatesSavedRepo: String,
+    val saveLabel: String
 ) {
     fun endingPrayerShort(nextPrayer: PrayerName): String? = when (language) {
         AppLanguage.TR -> when (nextPrayer) {
@@ -494,7 +511,24 @@ val TurkishStrings = AppStrings(
     clockSizeSmall = "Küçük",
     clockSizeMedium = "Orta",
     clockSizeLarge = "Büyük",
-    multiSelectHint = "Birden fazla seçenek işaretleyebilirsiniz"
+    multiSelectHint = "Birden fazla seçenek işaretleyebilirsiniz",
+    updatesSectionTitle = "Uygulama Güncelleme",
+    updatesSubtitle = "Açılışta önce Google Play Store, yoksa GitHub sürümü kontrol edilir.",
+    updatesGithubRepoLabel = "GitHub deposu (kullanıcı/depo)",
+    updatesGithubRepoPlaceholder = "ornek/vakit-android",
+    updatesCheckButton = "Güncellemeleri Kontrol Et",
+    updatesChecking = "Kontrol ediliyor…",
+    updatesUpToDate = "Uygulama güncel.",
+    updatesNoRepoConfigured = "Google Play'de güncelleme yok. GitHub kontrolü için depo adını girin.",
+    updatesCheckFailed = "Güncelleme kontrol edilemedi.",
+    updatesDialogTitle = "Yeni Sürüm Mevcut",
+    updatesDialogDownload = "APK İndir",
+    updatesDialogOpenRelease = "Sürümü Aç",
+    updatesDialogLater = "Daha Sonra",
+    updatesPlayDownloaded = "Google Play güncellemesi indirildi.",
+    updatesPlayRestart = "Yeniden Başlat",
+    updatesSavedRepo = "GitHub deposu kaydedildi.",
+    saveLabel = "Kaydet"
 )
 
 val EnglishStrings = AppStrings(
@@ -643,7 +677,24 @@ val EnglishStrings = AppStrings(
     clockSizeSmall = "Small",
     clockSizeMedium = "Medium",
     clockSizeLarge = "Large",
-    multiSelectHint = "You can select multiple reminders"
+    multiSelectHint = "You can select multiple reminders",
+    updatesSectionTitle = "App Updates",
+    updatesSubtitle = "Checks Google Play Store first on launch, then falls back to GitHub releases.",
+    updatesGithubRepoLabel = "GitHub repository (owner/repo)",
+    updatesGithubRepoPlaceholder = "owner/vakit-android",
+    updatesCheckButton = "Check for Updates",
+    updatesChecking = "Checking…",
+    updatesUpToDate = "Your app is up to date.",
+    updatesNoRepoConfigured = "No Play Store update found. Add a GitHub repo to check releases.",
+    updatesCheckFailed = "Could not check for updates.",
+    updatesDialogTitle = "Update Available",
+    updatesDialogDownload = "Download APK",
+    updatesDialogOpenRelease = "Open Release",
+    updatesDialogLater = "Later",
+    updatesPlayDownloaded = "Google Play update downloaded.",
+    updatesPlayRestart = "Restart",
+    updatesSavedRepo = "GitHub repository saved.",
+    saveLabel = "Save"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =

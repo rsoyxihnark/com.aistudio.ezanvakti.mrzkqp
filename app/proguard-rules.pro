@@ -11,6 +11,7 @@
 -keep class * extends com.squareup.moshi.JsonAdapter { public <init>(com.squareup.moshi.Moshi); }
 
 -keep class com.example.notifications.PrayerAlarmReceiver { public <init>(); }
+-keep class com.example.notifications.HourlyTimeChimeReceiver { public <init>(); }
 -keep class com.example.notifications.BootCompletedReceiver { public <init>(); }
 -keep class com.example.widgets.VakitWidgetRolloverReceiver { public <init>(); }
 -keep class com.example.widgets.VakitCompactWidgetProvider { public <init>(); }

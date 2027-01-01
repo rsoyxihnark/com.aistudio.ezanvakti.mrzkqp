@@ -14,6 +14,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -99,7 +104,20 @@ import com.example.ui.theme.VakitTheme
 import com.example.ui.viewmodel.PrayerViewModel
 import com.example.ui.viewmodel.QiblaMosqueViewModel
 import com.example.ui.viewmodel.WorshipViewModel
+import com.example.updates.GithubReleaseInfo
+import com.example.updates.UpdateCheckOutcome
+import com.example.updates.checkGithubLatestRelease
+import com.example.updates.openUpdateUrlInBrowser
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val ROUTE_MAIN = "main"
@@ -157,6 +175,118 @@ fun VakitRootApp() {
     var hasNotifPermission by remember {
         mutableStateOf(PrayerNotificationHelper.hasNotificationPermission(context))
     }
+    val playUpdateManager = remember(context) { AppUpdateManagerFactory.create(context.applicationContext) }
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) {}
+    var pendingGithubRelease by remember { mutableStateOf<GithubReleaseInfo?>(null) }
+    var isCheckingUpdates by remember { mutableStateOf(false) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var startupUpdateChecked by rememberSaveable { mutableStateOf(false) }
+
+    fun checkGithubFallback(manual: Boolean, repoValue: String) {
+        val app = context.applicationContext as VakitApplication
+        scope.launch {
+            val outcome = checkGithubLatestRelease(
+                client = app.container.okHttpClient,
+                rawRepo = repoValue,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                currentVersionCode = BuildConfig.VERSION_CODE
+            )
+            isCheckingUpdates = false
+            when (outcome) {
+                is UpdateCheckOutcome.GithubUpdateAvailable -> {
+                    pendingGithubRelease = outcome.release
+                    updateStatusMessage = null
+                }
+                UpdateCheckOutcome.UpToDate -> {
+                    if (manual) updateStatusMessage = strings.updatesUpToDate
+                }
+                UpdateCheckOutcome.NoGithubRepoConfigured -> {
+                    if (manual) updateStatusMessage = strings.updatesNoRepoConfigured
+                }
+                is UpdateCheckOutcome.Failed -> {
+                    if (manual) updateStatusMessage = "${strings.updatesCheckFailed} (${outcome.reason})"
+                }
+                UpdateCheckOutcome.PlayUpdateLaunched -> Unit
+            }
+        }
+    }
+
+    fun runDualUpdateCheck(manual: Boolean, repoOverride: String? = null) {
+        val app = context.applicationContext as VakitApplication
+        if (manual) {
+            isCheckingUpdates = true
+            updateStatusMessage = null
+        }
+        fun fallbackToGithub() {
+            scope.launch {
+                val repoToUse = repoOverride
+                    ?: app.container.settingsDataStore.preferencesFlow.first().githubUpdateRepo
+                checkGithubFallback(manual, repoToUse)
+            }
+        }
+        runCatching {
+            playUpdateManager.appUpdateInfo
+                .addOnSuccessListener { info ->
+                    val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
+                    val type = when {
+                        available && info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) -> AppUpdateType.FLEXIBLE
+                        available && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) -> AppUpdateType.IMMEDIATE
+                        else -> null
+                    }
+                    if (type != null) {
+                        val started = runCatching {
+                            playUpdateManager.startUpdateFlowForResult(
+                                info,
+                                playUpdateLauncher,
+                                AppUpdateOptions.newBuilder(type).build()
+                            )
+                        }.isSuccess
+                        if (started) {
+                            isCheckingUpdates = false
+                            return@addOnSuccessListener
+                        }
+                    }
+                    fallbackToGithub()
+                }
+                .addOnFailureListener {
+                    fallbackToGithub()
+                }
+        }.onFailure {
+            fallbackToGithub()
+        }
+    }
+
+    DisposableEffect(playUpdateManager, strings) {
+        val listener = InstallStateUpdatedListener { state ->
+            if (state.installStatus() == InstallStatus.DOWNLOADED) {
+                scope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = strings.updatesPlayDownloaded,
+                        actionLabel = strings.updatesPlayRestart,
+                        duration = SnackbarDuration.Indefinite
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        runCatching { playUpdateManager.completeUpdate() }
+                    }
+                }
+            }
+        }
+        runCatching { playUpdateManager.registerListener(listener) }
+        onDispose {
+            runCatching { playUpdateManager.unregisterListener(listener) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!startupUpdateChecked) {
+            startupUpdateChecked = true
+            delay(1200L)
+            runDualUpdateCheck(manual = false)
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var isAppResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -168,6 +298,19 @@ fun VakitRootApp() {
                     isAppResumed = true
                     hasNotifPermission = PrayerNotificationHelper.hasNotificationPermission(context)
                     prayerViewModel.onAppResumed()
+                    runCatching {
+                        playUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+                            if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                                runCatching {
+                                    playUpdateManager.startUpdateFlowForResult(
+                                        info,
+                                        playUpdateLauncher,
+                                        AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isAppResumed = false
@@ -534,9 +677,18 @@ fun VakitRootApp() {
 
                                             VakitDestination.EXPLORE -> {
                                                 val todayTimes by prayerViewModel.todayTimesFlow.collectAsStateWithLifecycle()
+                                                val initialFridayKey = remember(prayerViewModel) {
+                                                    prayerViewModel.homeUiState.value.countdown?.fridayChecklistKey
+                                                }
+                                                val fridayKey by remember(prayerViewModel) {
+                                                    prayerViewModel.homeUiState
+                                                        .map { it.countdown?.fridayChecklistKey }
+                                                        .distinctUntilChanged()
+                                                }.collectAsStateWithLifecycle(initialValue = initialFridayKey)
                                                 val worshipState by worshipViewModel.uiState.collectAsStateWithLifecycle()
                                                 ExploreScreen(
                                                     todayTimes = todayTimes,
+                                                    fridayKey = fridayKey,
                                                     timeZoneId = prefs.selectedCity.timeZoneId,
                                                     tracker = worshipState.trackerState,
                                                     onOpenSettings = { openSettings() },
@@ -615,6 +767,10 @@ fun VakitRootApp() {
                                         onSetClockModeTheme = { prayerViewModel.setClockModeTheme(it) },
                                         onSetClockModeSize = { prayerViewModel.setClockModeSize(it) },
                                         onPreviewClockMode = { manualClockPreview = true },
+                                        onSetGithubUpdateRepo = { prayerViewModel.setGithubUpdateRepo(it) },
+                                        onCheckForUpdates = { repo -> runDualUpdateCheck(manual = true, repoOverride = repo) },
+                                        isCheckingUpdates = isCheckingUpdates,
+                                        updateStatusMessage = updateStatusMessage,
                                         onSendTestNotification = { prayerViewModel.sendTestNotification() },
                                         onBack = { navController.popBackStack() }
                                     )
@@ -668,6 +824,48 @@ fun VakitRootApp() {
                         }
                     },
                     onDismiss = { showCityPicker = false }
+                )
+            }
+
+            pendingGithubRelease?.let { release ->
+                AlertDialog(
+                    onDismissRequest = { pendingGithubRelease = null },
+                    title = { Text(strings.updatesDialogTitle) },
+                    text = {
+                        Column {
+                            Text("v${BuildConfig.VERSION_NAME} → ${release.versionLabel}")
+                            if (release.notes.isNotBlank()) {
+                                Text(
+                                    text = release.notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                openUpdateUrlInBrowser(context, release.downloadUrl)
+                                pendingGithubRelease = null
+                            },
+                            modifier = Modifier.testTag("update_dialog_download_button")
+                        ) {
+                            Text(
+                                if (release.isDirectApk) strings.updatesDialogDownload
+                                else strings.updatesDialogOpenRelease
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { pendingGithubRelease = null },
+                            modifier = Modifier.testTag("update_dialog_later_button")
+                        ) {
+                            Text(strings.updatesDialogLater)
+                        }
+                    }
                 )
             }
         }

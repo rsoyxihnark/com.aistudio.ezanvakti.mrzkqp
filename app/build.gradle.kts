@@ -12,8 +12,8 @@ android {
     applicationId = "com.aistudio.ezanvakti.mrzkqp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 43
-    versionName = "43.0"
+    versionCode = 45
+    versionName = "45.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -89,6 +89,8 @@ dependencies {
   debugImplementation(libs.logging.interceptor)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  implementation(libs.play.app.update)
+  implementation(libs.play.app.update.ktx)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

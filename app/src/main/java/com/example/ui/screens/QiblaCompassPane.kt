@@ -296,7 +296,7 @@ internal fun QiblaCompassPane(
                             updateAzimuthFromRotationMatrix(smoothingAlpha = 0.28f)
                         }
                         Sensor.TYPE_ACCELEROMETER -> {
-                            if (activeRotationSensor != null) return
+                            if (activeRotationSensor != null || event.values.size < 3) return
                             if (!hasGravity) {
                                 System.arraycopy(event.values, 0, gravity, 0, 3)
                                 hasGravity = true
@@ -311,6 +311,7 @@ internal fun QiblaCompassPane(
                             }
                         }
                         Sensor.TYPE_MAGNETIC_FIELD -> {
+                            if (event.values.size < 3) return
                             val mx = event.values[0]
                             val my = event.values[1]
                             val mz = event.values[2]

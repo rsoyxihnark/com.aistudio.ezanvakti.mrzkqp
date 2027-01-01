@@ -261,7 +261,7 @@ object HourlyTimeChimeScheduler {
     }
 
     fun scheduleNext(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildPendingIntent(context)
         alarmManager.cancel(pendingIntent)
 
@@ -279,7 +279,7 @@ object HourlyTimeChimeScheduler {
     }
 
     fun cancel(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         alarmManager.cancel(buildPendingIntent(context))
     }
 

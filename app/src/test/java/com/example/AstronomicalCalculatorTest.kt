@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1097,6 +1098,94 @@ class AstronomicalCalculatorTest {
         assertNull(
             com.example.ui.screens.resolvePhysicalLandscapeFromAccel(0f, 9.8f, 0f, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         )
+    }
+
+    @Test
+    fun updateCheckerParsesVersionsAndValidatesGithubUrls() {
+        assertEquals(
+            "owner/vakit-android",
+            com.example.updates.sanitizeGithubRepo("https://github.com/owner/vakit-android.git")
+        )
+        assertEquals(
+            "owner/vakit",
+            com.example.updates.sanitizeGithubRepo("  owner/vakit/  ")
+        )
+        assertNull(com.example.updates.sanitizeGithubRepo("not-a-repo"))
+        assertNull(com.example.updates.sanitizeGithubRepo("https://evil.com/a/b"))
+
+        val parsed = com.example.updates.parseReleaseVersion(
+            tagName = "v44.0",
+            releaseName = "Vakit v44.0 (Build 44)",
+            assetName = "vakit-v44.0-build44.apk"
+        )
+        assertEquals(listOf(44, 0), parsed.parts)
+        assertEquals(44, parsed.buildCode)
+        assertTrue(com.example.updates.isRemoteNewer("43.0", 43, parsed))
+        assertFalse(com.example.updates.isRemoteNewer("44.0", 44, parsed))
+        assertFalse(com.example.updates.isRemoteNewer("45.0", 45, parsed))
+
+        val semverOnly = com.example.updates.parseReleaseVersion(tagName = "v43.2")
+        assertTrue(com.example.updates.isRemoteNewer("43.1", 43, semverOnly))
+        assertFalse(com.example.updates.isRemoteNewer("43.2", 43, semverOnly))
+
+        assertTrue(com.example.updates.isAllowedGithubHttpsUrl("https://github.com/owner/repo/releases/download/v44.0/app.apk"))
+        assertTrue(com.example.updates.isAllowedGithubHttpsUrl("https://objects.githubusercontent.com/abc"))
+        assertFalse(com.example.updates.isAllowedGithubHttpsUrl("http://github.com/owner/repo/releases"))
+        assertFalse(com.example.updates.isAllowedGithubHttpsUrl("https://evil.example.com/app.apk"))
+    }
+
+    @Test
+    fun islamicFridayWindowFollowsMaghribToMaghribBoundaries() {
+        val thuDate = "2027-01-07"
+        val friDate = "2027-01-08"
+        val wedDate = "2027-01-06"
+        val satDate = "2027-01-09"
+
+        val wedAfterMaghrib = com.example.domain.isAfterMaghribToday(PrayerName.AKSAM, false)
+        assertFalse(com.example.domain.isIslamicFridayActive(3, wedAfterMaghrib))
+        assertNull(com.example.domain.islamicFridayChecklistKey(wedDate, 3, wedAfterMaghrib))
+
+        val thuPreFajr = com.example.domain.isAfterMaghribToday(PrayerName.YATSI, false)
+        assertFalse(thuPreFajr)
+        assertFalse(com.example.domain.isIslamicFridayActive(4, thuPreFajr))
+        assertNull(com.example.domain.islamicFridayChecklistKey(thuDate, 4, thuPreFajr))
+
+        val thuAfternoon = com.example.domain.isAfterMaghribToday(PrayerName.IKINDI, false)
+        assertFalse(com.example.domain.isIslamicFridayActive(4, thuAfternoon))
+        assertNull(com.example.domain.islamicFridayChecklistKey(thuDate, 4, thuAfternoon))
+
+        val thuMaghrib = com.example.domain.isAfterMaghribToday(PrayerName.AKSAM, false)
+        assertTrue(thuMaghrib)
+        assertTrue(com.example.domain.isIslamicFridayActive(4, thuMaghrib))
+        assertEquals(friDate, com.example.domain.islamicFridayChecklistKey(thuDate, 4, thuMaghrib))
+
+        val thuIsha = com.example.domain.isAfterMaghribToday(PrayerName.YATSI, true)
+        assertTrue(thuIsha)
+        assertTrue(com.example.domain.isIslamicFridayActive(4, thuIsha))
+        assertEquals(friDate, com.example.domain.islamicFridayChecklistKey(thuDate, 4, thuIsha))
+
+        val friPreFajr = com.example.domain.isAfterMaghribToday(PrayerName.YATSI, false)
+        assertFalse(friPreFajr)
+        assertTrue(com.example.domain.isIslamicFridayActive(5, friPreFajr))
+        assertEquals(friDate, com.example.domain.islamicFridayChecklistKey(friDate, 5, friPreFajr))
+
+        val friAfternoon = com.example.domain.isAfterMaghribToday(PrayerName.OGLE, false)
+        assertTrue(com.example.domain.isIslamicFridayActive(5, friAfternoon))
+        assertEquals(friDate, com.example.domain.islamicFridayChecklistKey(friDate, 5, friAfternoon))
+
+        val friMaghrib = com.example.domain.isAfterMaghribToday(PrayerName.AKSAM, false)
+        assertTrue(friMaghrib)
+        assertFalse(com.example.domain.isIslamicFridayActive(5, friMaghrib))
+        assertNull(com.example.domain.islamicFridayChecklistKey(friDate, 5, friMaghrib))
+
+        val friIsha = com.example.domain.isAfterMaghribToday(PrayerName.YATSI, true)
+        assertTrue(friIsha)
+        assertFalse(com.example.domain.isIslamicFridayActive(5, friIsha))
+        assertNull(com.example.domain.islamicFridayChecklistKey(friDate, 5, friIsha))
+
+        val satMorning = com.example.domain.isAfterMaghribToday(PrayerName.IMSAK, false)
+        assertFalse(com.example.domain.isIslamicFridayActive(6, satMorning))
+        assertNull(com.example.domain.islamicFridayChecklistKey(satDate, 6, satMorning))
     }
 
     private class FakePrayerTimesDao : PrayerTimesDao {

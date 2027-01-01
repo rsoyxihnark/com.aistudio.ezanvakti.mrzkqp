@@ -44,13 +44,16 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -108,6 +111,10 @@ fun SettingsScreen(
     onSetClockModeTheme: (FlipClockTheme) -> Unit = {},
     onSetClockModeSize: (FlipClockSize) -> Unit = {},
     onPreviewClockMode: () -> Unit = {},
+    onSetGithubUpdateRepo: (String) -> Unit = {},
+    onCheckForUpdates: (String) -> Unit = {},
+    isCheckingUpdates: Boolean = false,
+    updateStatusMessage: String? = null,
     onSendTestNotification: () -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -119,6 +126,10 @@ fun SettingsScreen(
     val isTr = strings.language == AppLanguage.TR
     var testSentBanner by remember { mutableStateOf(false) }
     var voiceTestBanner by remember { mutableStateOf(false) }
+    var githubRepoInput by remember(preferences.githubUpdateRepo) {
+        mutableStateOf(preferences.githubUpdateRepo)
+    }
+    var repoSavedBanner by remember { mutableStateOf(false) }
     var canScheduleExact by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -906,10 +917,107 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(20.dp))
+
+        SectionHeader(
+            icon = Icons.Rounded.SystemUpdate,
+            title = strings.updatesSectionTitle
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = strings.updatesSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = githubRepoInput,
+                    onValueChange = {
+                        githubRepoInput = it
+                        repoSavedBanner = false
+                    },
+                    label = { Text(strings.updatesGithubRepoLabel) },
+                    placeholder = { Text(strings.updatesGithubRepoPlaceholder) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_github_repo_input")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onSetGithubUpdateRepo(githubRepoInput.trim())
+                            repoSavedBanner = true
+                        },
+                        enabled = githubRepoInput.trim() != preferences.githubUpdateRepo.trim(),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_save_github_repo_button")
+                    ) {
+                        Text(strings.saveLabel)
+                    }
+                    Button(
+                        onClick = {
+                            val trimmed = githubRepoInput.trim()
+                            if (trimmed != preferences.githubUpdateRepo.trim()) {
+                                onSetGithubUpdateRepo(trimmed)
+                            }
+                            onCheckForUpdates(trimmed)
+                        },
+                        enabled = !isCheckingUpdates,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_check_updates_button")
+                    ) {
+                        if (isCheckingUpdates) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.updatesChecking)
+                        } else {
+                            Text(strings.updatesCheckButton)
+                        }
+                    }
+                }
+                if (repoSavedBanner) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = strings.updatesSavedRepo,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (!updateStatusMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = updateStatusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "${strings.appTitle} · v${BuildConfig.VERSION_NAME}",
+            text = "${strings.appTitle} · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             textAlign = TextAlign.Center,
