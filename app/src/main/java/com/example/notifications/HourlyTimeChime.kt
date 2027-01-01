@@ -110,6 +110,12 @@ internal fun formatPrayerReminderSpeech(
 internal fun isHourlyChimeAllowed(hour24: Int): Boolean =
     hour24 == 0 || hour24 in 9..23
 
+internal fun effectiveHourlyChimeTime(now: LocalTime): LocalTime = when {
+    now.minute >= 55 -> now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+    now.minute <= 5 -> now.withMinute(0).withSecond(0).withNano(0)
+    else -> now
+}
+
 internal fun nextTopOfHourMillis(nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
     val next = Instant.ofEpochMilli(nowMillis)
         .atZone(zone)
@@ -132,10 +138,10 @@ object HourlyTimeSpeaker {
     fun speakCurrentTime(
         context: Context,
         language: AppLanguage,
+        time: LocalTime = LocalTime.now(),
         onComplete: () -> Unit = {}
     ) {
-        val now = LocalTime.now()
-        val phrase = formatSpokenTime(now.hour, now.minute, language)
+        val phrase = formatSpokenTime(time.hour, time.minute, language)
         speakText(context.applicationContext, phrase, language, onComplete)
     }
 
@@ -312,13 +318,15 @@ class HourlyTimeChimeReceiver : BroadcastReceiver() {
                     return@launch
                 }
                 HourlyTimeChimeScheduler.scheduleNext(context)
-                if (!isHourlyChimeAllowed(LocalTime.now().hour)) {
+                val chimeTime = effectiveHourlyChimeTime(LocalTime.now())
+                if (!isHourlyChimeAllowed(chimeTime.hour)) {
                     safeFinish()
                     return@launch
                 }
                 HourlyTimeSpeaker.speakCurrentTime(
                     context = context,
                     language = prefs.language,
+                    time = chimeTime,
                     onComplete = { safeFinish() }
                 )
             } catch (ce: CancellationException) {

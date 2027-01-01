@@ -1019,6 +1019,19 @@ class AstronomicalCalculatorTest {
         val afterMidnight = LocalDateTime.of(2026, 12, 29, 0, 15, 0).atZone(zone).toInstant().toEpochMilli()
         val nineAm = LocalDateTime.of(2026, 12, 29, 9, 0, 0).atZone(zone).toInstant().toEpochMilli()
         assertEquals(nineAm, nextTopOfHourMillis(afterMidnight, zone))
+
+        assertEquals(
+            java.time.LocalTime.of(0, 0),
+            com.example.notifications.effectiveHourlyChimeTime(java.time.LocalTime.of(23, 59))
+        )
+        assertEquals(
+            java.time.LocalTime.of(9, 0),
+            com.example.notifications.effectiveHourlyChimeTime(java.time.LocalTime.of(8, 59))
+        )
+        assertEquals(
+            java.time.LocalTime.of(0, 0),
+            com.example.notifications.effectiveHourlyChimeTime(java.time.LocalTime.of(0, 2))
+        )
     }
 
     @Test
