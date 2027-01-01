@@ -7,6 +7,10 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.BatteryManager
 import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
@@ -334,18 +338,41 @@ fun FlipClockScreen(
     }
 
     DisposableEffect(context) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                val resolved = resolvePhysicalLandscapeOrientation(orientation, lockedOrientation)
+        val sensorManager = context.getSystemService(SensorManager::class.java)
+        val accel = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            ?: return@DisposableEffect onDispose {}
+        var filteredX = 0f
+        var filteredY = 0f
+        var filteredZ = 0f
+        var initialized = false
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val alpha = 0.2f
+                if (!initialized) {
+                    filteredX = event.values[0]
+                    filteredY = event.values[1]
+                    filteredZ = event.values[2]
+                    initialized = true
+                } else {
+                    filteredX += alpha * (event.values[0] - filteredX)
+                    filteredY += alpha * (event.values[1] - filteredY)
+                    filteredZ += alpha * (event.values[2] - filteredZ)
+                }
+                val resolved = resolvePhysicalLandscapeFromAccel(
+                    x = filteredX,
+                    y = filteredY,
+                    z = filteredZ,
+                    current = lockedOrientation
+                )
                 if (resolved != null && resolved != lockedOrientation) {
                     lockedOrientation = resolved
                 }
             }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        if (listener.canDetectOrientation()) {
-            listener.enable()
-        }
-        onDispose { listener.disable() }
+        sensorManager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+        onDispose { sensorManager.unregisterListener(listener) }
     }
 
     DisposableEffect(view) {
